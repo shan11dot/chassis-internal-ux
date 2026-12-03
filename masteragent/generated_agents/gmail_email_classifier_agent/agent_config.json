@@ -1,0 +1,21 @@
+{
+  "agent_name": "GmailEmailClassifierAgent",
+  "agent_slug": "gmail_email_classifier_agent",
+  "domain": "email_automation",
+  "description": "Autonomous LangGraph agent connected to Gmail that fetches and classifies emails into ['enquiry', 'support', 'other'].",
+  "user_request": "I want to make an agent that will be connected through my gmail and it will classify my mails into 3 parts enquiry, support, other",
+  "framework": "LangGraph",
+  "created_at": "2026-12-03T14:20:28.500054",
+  "categories": [
+    "enquiry",
+    "support",
+    "other"
+  ],
+  "tools_used": [
+    "call_llm",
+    "email_classifier",
+    "gmail_fetch_emails",
+    "gmail_send_reply"
+  ],
+  "entrypoint": "agent.py:run_agent"
+}

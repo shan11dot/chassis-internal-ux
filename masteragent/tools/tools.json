@@ -1,0 +1,271 @@
+{
+  "version": "1.0.0",
+  "tools": [
+    {
+      "id": "tool_call_llm",
+      "name": "call_llm",
+      "display_name": "Call LLM",
+      "description": "Invoke a Large Language Model (Azure OpenAI GPT-4o) with system instructions and user prompt to generate reasoned text, answers, or structured JSON.",
+      "category": "ai_inference",
+      "entrypoint": "masteragent.tools.call_llm:call_llm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "The input text or query for the language model"
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "System instruction setting persona, role, and constraints",
+            "default": "You are a helpful and precise enterprise AI assistant."
+          },
+          "temperature": {
+            "type": "number",
+            "description": "Sampling temperature (0.0 to 1.0)",
+            "default": 0.2
+          },
+          "response_format": {
+            "type": "string",
+            "enum": ["text", "json"],
+            "default": "text",
+            "description": "Expected response format (text or json)"
+          }
+        },
+        "required": ["prompt"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The LLM response string"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model deployment used"
+          },
+          "tokens_used": {
+            "type": "integer",
+            "description": "Approximate token count"
+          }
+        }
+      }
+    },
+    {
+      "id": "tool_email_classifier",
+      "name": "email_classifier",
+      "display_name": "Email Classifier",
+      "description": "Analyzes an email's subject and body and classifies it into specified target categories (such as 'enquiry', 'support', 'other'). Returns the selected category, confidence score, and classification rationale.",
+      "category": "email_processing",
+      "entrypoint": "masteragent.tools.email_classifier:classify_email",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "The subject line of the email"
+          },
+          "body": {
+            "type": "string",
+            "description": "The full body or text content of the email"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Allowed classification categories, e.g. ['enquiry', 'support', 'other']",
+            "default": ["enquiry", "support", "other"]
+          },
+          "sender": {
+            "type": "string",
+            "description": "Optional sender email address"
+          }
+        },
+        "required": ["subject", "body"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "The classified category (e.g. 'enquiry', 'support', or 'other')"
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidence score between 0.0 and 1.0"
+          },
+          "reasoning": {
+            "type": "string",
+            "description": "Brief explanation of why this category was chosen"
+          },
+          "priority": {
+            "type": "string",
+            "description": "Urgency rating (high, medium, low)"
+          }
+        }
+      }
+    },
+    {
+      "id": "tool_gmail_fetch_emails",
+      "name": "gmail_fetch_emails",
+      "display_name": "Gmail Fetch Emails",
+      "description": "Connects to Gmail inbox to retrieve incoming or unread emails matching search criteria. Returns a list of emails with subject, body, sender, date, and message ID.",
+      "category": "email_integration",
+      "entrypoint": "masteragent.tools.gmail_fetch_emails:fetch_emails",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search filter string, e.g. 'is:unread', 'label:INBOX'",
+            "default": "is:unread"
+          },
+          "max_results": {
+            "type": "integer",
+            "description": "Maximum number of emails to retrieve in batch",
+            "default": 10
+          },
+          "mock_data": {
+            "type": "array",
+            "description": "Optional custom list of mock emails to simulate inbox during testing",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "emails": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "sender": { "type": "string" },
+                "subject": { "type": "string" },
+                "body": { "type": "string" },
+                "date": { "type": "string" }
+              }
+            }
+          },
+          "count": {
+            "type": "integer",
+            "description": "Total count of fetched emails"
+          }
+        }
+      }
+    },
+    {
+      "id": "tool_gmail_send_reply",
+      "name": "gmail_send_reply",
+      "display_name": "Gmail Send Reply",
+      "description": "Sends an email message or reply via Gmail to a specified recipient.",
+      "category": "email_integration",
+      "entrypoint": "masteragent.tools.gmail_send_reply:send_reply",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Recipient email address"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject of the email"
+          },
+          "body": {
+            "type": "string",
+            "description": "Body message text"
+          },
+          "in_reply_to": {
+            "type": "string",
+            "description": "Optional Message ID to reply to in a thread"
+          }
+        },
+        "required": ["to", "subject", "body"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "message_id": { "type": "string" },
+          "status": { "type": "string" }
+        }
+      }
+    },
+    {
+      "id": "tool_text_summarizer",
+      "name": "text_summarizer",
+      "display_name": "Text Summarizer",
+      "description": "Summarizes lengthy documents, email threads, or customer feedback into structured key bullet points and action items.",
+      "category": "text_analysis",
+      "entrypoint": "masteragent.tools.text_summarizer:summarize_text",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The raw text or transcript to summarize"
+          },
+          "max_bullets": {
+            "type": "integer",
+            "description": "Maximum number of bullet points in output",
+            "default": 3
+          }
+        },
+        "required": ["text"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "summary": { "type": "string" },
+          "key_points": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    {
+      "id": "tool_github_cicd_setup",
+      "name": "github_cicd_setup",
+      "display_name": "GitHub Dev-Branch CI/CD Setup",
+      "description": "Connects to the dev branch of a connected GitHub repository over SSH, detects the app stack, synthesizes a GitHub Actions workflow and VM deployment script, and provisions CI/CD on a target VM.",
+      "category": "devops_cicd",
+      "entrypoint": "masteragent.tools.github_cicd_setup:setup_cicd_pipeline",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "repo_id": {
+            "type": "string",
+            "description": "Connected GitHub repository ID or full_name (owner/repo)"
+          },
+          "vm_id": {
+            "type": "string",
+            "description": "Target VM connection ID or name"
+          },
+          "branch": {
+            "type": "string",
+            "default": "dev",
+            "description": "Target branch to connect and deploy from"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["dry_run", "live"],
+            "default": "dry_run"
+          }
+        },
+        "required": ["repo_id", "vm_id"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "workflow_path": { "type": "string" },
+          "stack": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.DS_Store
+github-helper/data/
+project-doc-helper/data/
+*.pem
+*_id
+id_ed25519*
+id_rsa*

@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Algorizz Chassis Internal — Cloud &amp; Agent Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="portal-root">
+    <!-- TOP PORTAL HEADER -->
+    <header class="portal-topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="btn-toggle-sidebar" title="Toggle navigation" aria-label="Toggle navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <a href="#home" class="brand-lockup" id="brand-home-link">
+          <img src="/assets/algorizz-logo.png" alt="Algorizz" class="brand-img" />
+          <span class="portal-divider"></span>
+          <span class="portal-name">Chassis Internal</span>
+        </a>
+      </div>
+
+      <div class="topbar-search">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="global-search" type="text" placeholder="Search services, agents, projects, repos, or VMs..." autocomplete="off" />
+        <div id="search-dropdown" class="search-dropdown hidden"></div>
+      </div>
+
+      <div class="topbar-right" id="overview-badges">
+        <span class="pill" id="badge-db">DB: Checking</span>
+        <span class="pill" id="badge-agents">Agents: 0</span>
+        <span class="pill" id="badge-github">GitHub SSH: Not Set</span>
+        <span class="pill" id="badge-repos">Repos: 0</span>
+        <span class="pill" id="badge-vms">VMs: 0</span>
+        <span class="pill" id="badge-docs">Docs: 0</span>
+      </div>
+    </header>
+
+    <!-- PORTAL BODY -->
+    <div class="portal-body">
+      <aside class="portal-sidebar" id="portal-sidebar">
+        <div class="sidebar-section">
+          <button class="nav-item active" data-tab="home">
+            <span class="nav-icon">&#8962;</span>
+            <span class="nav-text">Home</span>
+          </button>
+        </div>
+
+        <div class="sidebar-group-label">Agent Services</div>
+        <div class="sidebar-section">
+          <button class="nav-item" data-tab="master">
+            <span class="nav-icon">&#9881;</span>
+            <span class="nav-text">Master Agent Builder</span>
+          </button>
+        </div>
+
+        <div class="sidebar-group-label">GitHub Helper &amp; DevOps</div>
+        <div class="sidebar-section">
+          <button class="nav-item" data-tab="github">
+            <span class="nav-icon">&#128273;</span>
+            <span class="nav-text">GitHub SSH &amp; Repos</span>
+          </button>
+          <button class="nav-item" data-tab="cicd">
+            <span class="nav-icon">&#9654;</span>
+            <span class="nav-text">CI/CD Pipelines (dev)</span>
+          </button>
+        </div>
+
+        <div class="sidebar-group-label">Compute</div>
+        <div class="sidebar-section">
+          <button class="nav-item" data-tab="vms">
+            <span class="nav-icon">&#9635;</span>
+            <span class="nav-text">Virtual Machines</span>
+          </button>
+        </div>
+
+        <div class="sidebar-group-label">Documentation &amp; Reports</div>
+        <div class="sidebar-section">
+          <button class="nav-item" data-tab="docs">
+            <span class="nav-icon">&#128196;</span>
+            <span class="nav-text">Project Doc Helper</span>
+          </button>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-footer-title">Workspace Modules</div>
+          <code>masteragent/</code> &bull; <code>github-helper/</code> &bull; <code>project-doc-helper/</code>
+        </div>
+      </aside>
+
+      <div class="portal-main">
+        <div class="breadcrumb-bar">
+          <span class="crumb-home" data-tab="home">Home</span>
+          <span class="crumb-sep">&rsaquo;</span>
+          <span class="crumb-current" id="active-blade-title">Portal Overview</span>
+        </div>
+
+        <div id="toast-container" class="toast-container"></div>
+
+        <!-- TAB 0: HOME / PORTAL OVERVIEW -->
+        <main class="tab-panel active" id="tab-home">
+          <div class="portal-section-header">
+            <div>
+              <h1>Algorizz Chassis Internal</h1>
+              <p class="muted">Create autonomous agents, manage GitHub SSH &amp; repositories, provision VMs, automate <code>dev</code>-branch CI/CD, and generate project documentation.</p>
+            </div>
+            <button class="btn-secondary btn-sm" id="btn-refresh-home">&#8635; Refresh Portal</button>
+          </div>
+
+          <div class="service-tiles">
+            <button class="service-tile" data-jump="master">
+              <div class="tile-icon orange">+</div>
+              <div class="tile-title">New Agent</div>
+              <div class="tile-sub">Master Agent Builder</div>
+            </button>
+            <button class="service-tile" data-jump="github">
+              <div class="tile-icon">&#128273;</div>
+              <div class="tile-title">GitHub SSH &amp; Repos</div>
+              <div class="tile-sub">github-helper</div>
+            </button>
+            <button class="service-tile" data-jump="vms">
+              <div class="tile-icon">&#9635;</div>
+              <div class="tile-title">Virtual Machines</div>
+              <div class="tile-sub">SSH Targets</div>
+            </button>
+            <button class="service-tile" data-jump="cicd">
+              <div class="tile-icon">&#9889;</div>
+              <div class="tile-title">CI/CD Setup Agent</div>
+              <div class="tile-sub">dev branch &rarr; VM</div>
+            </button>
+            <button class="service-tile" data-jump="docs">
+              <div class="tile-icon">&#128196;</div>
+              <div class="tile-title">Project Doc Helper</div>
+              <div class="tile-sub">Arch, Tech &amp; Weekly</div>
+            </button>
+          </div>
+
+          <div class="blade-grid-2 mt-16">
+            <section class="blade">
+              <div class="blade-header">
+                <h2>All Portal Resources</h2>
+                <span class="tag">Tabular Overview</span>
+              </div>
+              <div class="table-wrap">
+                <table class="portal-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Resource Type</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="home-resources-tbody">
+                    <tr><td colspan="4" class="empty-state">Loading resources...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="blade">
+              <div class="blade-header">
+                <h2>Platform Health &amp; Persistence</h2>
+                <span class="pill" id="home-db-pill">PostgreSQL</span>
+              </div>
+              <div class="health-grid">
+                <div class="stat-box">
+                  <span class="stat-label">Generated Agents</span>
+                  <strong id="home-stat-agents">0</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Connected Repos</span>
+                  <strong id="home-stat-repos">0</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Registered VMs</span>
+                  <strong id="home-stat-vms">0</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">Projects / Docs</span>
+                  <strong id="home-stat-docs">0 / 0</strong>
+                </div>
+              </div>
+              <div class="detail-box mt-12">
+                <div class="kv-row"><span>PostgreSQL Database</span><strong id="home-db-status">Checking...</strong></div>
+                <div class="kv-row"><span>GitHub SSH Status</span><strong id="home-gh-status">Not configured</strong></div>
+                <div class="kv-row"><span>GitHub Account</span><strong id="home-gh-user">-</strong></div>
+                <div class="kv-row"><span>Registered Tools</span><strong id="home-tools-count">0</strong></div>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- TAB 1: MASTER AGENT BUILDER -->
+        <main class="tab-panel" id="tab-master">
+          <div class="command-bar">
+            <button class="cmd-btn primary" id="btn-toggle-new-agent">+ New Agent</button>
+            <button class="cmd-btn" id="btn-refresh-master">&#8635; Refresh</button>
+          </div>
+
+          <section class="blade create-drawer" id="master-create-panel">
+            <div class="blade-header">
+              <h2>Create Autonomous Agent</h2>
+              <div class="actions-row compact">
+                <span class="tag">LangGraph Synthesizer</span>
+                <button class="btn-ghost btn-sm" id="btn-close-new-agent">Hide</button>
+              </div>
+            </div>
+            <p class="muted">Describe the agent you want to build. Master Agent analyzes requirements, selects tools from <code>tools/tools.json</code>, designs a graph, generates <code>agent.py</code>, and validates it.</p>
+
+            <div class="preset-row">
+              <button class="btn-chip" data-preset="gmail">Gmail Classifier</button>
+              <button class="btn-chip" data-preset="cicd">Dev-Branch CI/CD Agent</button>
+              <button class="btn-chip" data-preset="summary">Support Summary Agent</button>
+            </div>
+
+            <label class="field-label" for="master-prompt">Agent Prompt</label>
+            <textarea id="master-prompt" rows="3" placeholder="e.g., I want to make an agent that will be connected through my gmail and it will classify my mails into 3 parts enquiry, support, other"></textarea>
+
+            <div class="actions-row">
+              <button class="btn-primary" id="btn-create-agent">Generate &amp; Verify Agent</button>
+              <span class="spinner hidden" id="master-spinner">Synthesizing &amp; testing agent...</span>
+            </div>
+          </section>
+
+          <section class="blade">
+            <div class="blade-header">
+              <h2>Generated Agents</h2>
+              <span class="tag" id="agents-count-tag">0 Agents</span>
+            </div>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>Agent Name</th>
+                    <th>Domain</th>
+                    <th>Tools Bound</th>
+                    <th>Framework</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="generated-agents-tbody">
+                  <tr><td colspan="6" class="empty-state">Loading generated agents...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="blade hidden" id="master-result-card">
+            <div class="blade-header">
+              <h2 id="master-result-title">Agent Inspector &amp; Report</h2>
+              <div class="actions-row compact">
+                <span class="pill pill-ok" id="master-result-status">COMPLETED</span>
+                <button class="btn-ghost btn-sm" id="btn-copy-agent-code">Copy agent.py</button>
+                <button class="btn-ghost btn-sm" id="btn-close-master-result">Close</button>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="stat-box">
+                <span class="stat-label">Agent Name</span>
+                <strong id="res-agent-name">-</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Framework &amp; State</span>
+                <strong id="res-agent-framework">-</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Test Verification</span>
+                <strong id="res-test-status">-</strong>
+              </div>
+            </div>
+
+            <div class="blade-grid-2 mt-16">
+              <div>
+                <h3 class="section-subtitle">Selected Tools &amp; Architecture</h3>
+                <div id="res-tools-arch" class="detail-box"></div>
+                <h3 class="section-subtitle mt-12">Execution Logs</h3>
+                <pre id="res-logs" class="code-box small"></pre>
+              </div>
+              <div>
+                <h3 class="section-subtitle">Generated <code>agent.py</code> Code</h3>
+                <pre id="res-code" class="code-box tall"></pre>
+              </div>
+            </div>
+          </section>
+
+          <section class="blade">
+            <div class="blade-header">
+              <h2>Available Tools Registry (<code>tools.json</code>)</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>Display Name</th>
+                    <th>Tool Identifier</th>
+                    <th>Category</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody id="tools-registry-tbody">
+                  <tr><td colspan="4" class="empty-state">Loading tools...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+
+        <!-- TAB 2: GITHUB SSH & REPOSITORIES -->
+        <main class="tab-panel" id="tab-github">
+          <div class="command-bar">
+            <button class="cmd-btn primary" id="btn-toggle-new-repo">+ New GitHub Repo</button>
+            <button class="cmd-btn" id="btn-toggle-gh-ssh">&#128273; Configure SSH Key</button>
+            <button class="cmd-btn" id="btn-discover-repos-top">&#8635; Fetch Account Repos</button>
+            <button class="cmd-btn" id="btn-test-gh-ssh-top">&#10003; Test GitHub SSH</button>
+          </div>
+
+          <div class="blade-grid-2">
+            <section class="blade" id="gh-ssh-panel">
+              <div class="blade-header">
+                <h2>GitHub SSH Key Setup (<code>github-helper</code>)</h2>
+                <span class="pill" id="gh-ssh-pill">Not Configured</span>
+              </div>
+              <p class="muted">Add your GitHub SSH private key (or generate an Ed25519 keypair) to authenticate and connect repositories.</p>
+
+              <div class="form-grid">
+                <div>
+                  <label class="field-label" for="gh-key-label">Key Label</label>
+                  <input id="gh-key-label" type="text" value="github-default" placeholder="github-default" />
+                </div>
+                <div>
+                  <label class="field-label" for="gh-username">GitHub Username (optional)</label>
+                  <input id="gh-username" type="text" placeholder="auto-detected on SSH test" />
+                </div>
+              </div>
+
+              <label class="field-label" for="gh-private-key">SSH Private Key (PEM / OpenSSH)</label>
+              <textarea id="gh-private-key" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----"></textarea>
+
+              <label class="field-label" for="gh-pat">GitHub Personal Access Token (optional, for private account repo listing)</label>
+              <input id="gh-pat" type="password" placeholder="ghp_... (stored locally only)" />
+
+              <div class="actions-row wrap">
+                <button class="btn-primary" id="btn-save-gh-ssh">Save SSH Key</button>
+                <button class="btn-secondary" id="btn-gen-gh-ssh">Generate New Ed25519 Key</button>
+                <button class="btn-secondary" id="btn-test-gh-ssh">Test GitHub SSH</button>
+              </div>
+
+              <div id="gh-key-info" class="detail-box mt-12 hidden">
+                <div class="kv-row"><span>Detected User:</span> <strong id="gh-info-user">-</strong></div>
+                <div class="kv-row"><span>Fingerprint:</span> <code id="gh-info-fp">-</code></div>
+                <div class="kv-row"><span>SSH Message:</span> <span id="gh-info-msg">-</span></div>
+                <label class="field-label mt-8">Public Key (add to GitHub &rarr; Settings &rarr; SSH Keys)</label>
+                <div class="copy-row">
+                  <input id="gh-public-key" type="text" readonly />
+                  <button class="btn-ghost btn-sm" id="btn-copy-gh-pub">Copy</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="blade" id="repo-connect-panel">
+              <div class="blade-header">
+                <h2>Connect New GitHub Repository</h2>
+                <button class="btn-ghost btn-sm" id="btn-discover-repos">Fetch Account Repos</button>
+              </div>
+              <p class="muted">Connect a repository from your GitHub account by <code>owner/repo</code> or SSH URL. Targets the <code>dev</code> branch by default.</p>
+
+              <div class="form-inline">
+                <input id="repo-connect-input" type="text" placeholder="owner/repo or git@github.com:owner/repo.git" />
+                <input id="repo-branch-input" type="text" value="dev" placeholder="dev" class="input-xs" />
+                <button class="btn-primary" id="btn-connect-repo">Connect Repo</button>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="repo-verify-ssh" checked />
+                <span>Verify branches over SSH (<code>git ls-remote</code>)</span>
+              </label>
+
+              <div id="discovered-repos-wrap" class="hidden mt-12">
+                <h3 class="section-subtitle">Account Repositories</h3>
+                <div class="table-wrap compact-table">
+                  <table class="portal-table">
+                    <thead>
+                      <tr>
+                        <th>Repository</th>
+                        <th>Visibility</th>
+                        <th>Default Branch</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="discovered-repos-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <section class="blade">
+            <div class="blade-header">
+              <h2>Connected GitHub Repositories</h2>
+              <span class="tag" id="repos-count-tag">0 Repositories</span>
+            </div>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>Repository</th>
+                    <th>SSH URL</th>
+                    <th>Target Branch</th>
+                    <th>Detected Branches</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="connected-repos-tbody">
+                  <tr><td colspan="6" class="empty-state">No repositories connected yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+
+        <!-- TAB 3: VM CONNECTIONS -->
+        <main class="tab-panel" id="tab-vms">
+          <div class="command-bar">
+            <button class="cmd-btn primary" id="btn-toggle-new-vm">+ New VM Connection</button>
+            <button class="cmd-btn" id="btn-refresh-vms">&#8635; Refresh</button>
+          </div>
+
+          <section class="blade create-drawer" id="vm-create-panel">
+            <div class="blade-header">
+              <h2 id="vm-form-title">Add Target VM Connection</h2>
+              <div class="actions-row compact">
+                <button class="btn-ghost btn-sm hidden" id="btn-vm-cancel-edit">Cancel Edit</button>
+                <button class="btn-ghost btn-sm" id="btn-close-new-vm">Hide</button>
+              </div>
+            </div>
+            <p class="muted">Register Linux/Cloud VMs where the CI/CD agent will automatically deploy from the <code>dev</code> branch.</p>
+
+            <input type="hidden" id="vm-edit-id" value="" />
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="vm-name">VM Name / Label</label>
+                <input id="vm-name" type="text" placeholder="staging-vm-01" />
+              </div>
+              <div>
+                <label class="field-label" for="vm-host">Host / IP Address</label>
+                <input id="vm-host" type="text" placeholder="203.0.113.10 or vm.example.com" />
+              </div>
+              <div>
+                <label class="field-label" for="vm-port">SSH Port</label>
+                <input id="vm-port" type="number" value="22" />
+              </div>
+              <div>
+                <label class="field-label" for="vm-user">SSH Username</label>
+                <input id="vm-user" type="text" value="ubuntu" placeholder="ubuntu / root" />
+              </div>
+              <div>
+                <label class="field-label" for="vm-deploy-path">Deploy Path on VM</label>
+                <input id="vm-deploy-path" type="text" value="/opt/apps" placeholder="/opt/apps" />
+              </div>
+              <div>
+                <label class="field-label" for="vm-app-port">App Port</label>
+                <input id="vm-app-port" type="number" value="8000" />
+              </div>
+              <div>
+                <label class="field-label" for="vm-runtime">Runtime / Stack</label>
+                <select id="vm-runtime">
+                  <option value="auto">Auto-detect from dev branch</option>
+                  <option value="docker-compose">Docker Compose</option>
+                  <option value="docker">Docker Container</option>
+                  <option value="python">Python (venv)</option>
+                  <option value="node">Node.js</option>
+                  <option value="go">Go</option>
+                  <option value="static">Static HTML</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="vm-auth-type">Auth Method</label>
+                <select id="vm-auth-type">
+                  <option value="ssh_key">SSH Private Key</option>
+                  <option value="password">Password (reference)</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="vm-reuse-gh-key" />
+              <span>Reuse saved GitHub SSH key for this VM</span>
+            </label>
+
+            <label class="field-label" for="vm-ssh-key">VM SSH Private Key (optional if reusing or editing)</label>
+            <textarea id="vm-ssh-key" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;..."></textarea>
+
+            <div class="actions-row">
+              <button class="btn-primary" id="btn-save-vm">Save VM Connection</button>
+            </div>
+          </section>
+
+          <section class="blade">
+            <div class="blade-header">
+              <h2>Virtual Machines</h2>
+              <span class="tag" id="vms-count-tag">0 VMs</span>
+            </div>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>VM Name</th>
+                    <th>Host &amp; Port</th>
+                    <th>User</th>
+                    <th>Deploy Path</th>
+                    <th>Runtime</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="vms-tbody">
+                  <tr><td colspan="7" class="empty-state">No VM connections saved yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+
+        <!-- TAB 4: CI/CD SETUP AGENT -->
+        <main class="tab-panel" id="tab-cicd">
+          <div class="command-bar">
+            <button class="cmd-btn primary" id="btn-toggle-new-cicd">+ New CI/CD Pipeline</button>
+            <button class="cmd-btn" id="btn-refresh-cicd">&#8635; Refresh Runs</button>
+          </div>
+
+          <section class="blade create-drawer" id="cicd-create-panel">
+            <div class="blade-header">
+              <h2>Configure Dev-Branch CI/CD Agent</h2>
+              <div class="actions-row compact">
+                <span class="tag">dev &rarr; VM</span>
+                <button class="btn-ghost btn-sm" id="btn-close-new-cicd">Hide</button>
+              </div>
+            </div>
+            <p class="muted">Follows Phases A-F of the Dev Deployment Runbook: inspects <code>dev</code> branch, allocates a free host port, generates <code>Dockerfile</code>, <code>docker-compose.dev.yml</code>, <code>.github/workflows/hostinger-dev.yaml</code>, Nginx/Certbot routing, and records the deployment.</p>
+
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="cicd-repo">Connected GitHub Repository</label>
+                <select id="cicd-repo">
+                  <option value="">-- Select a connected repository --</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="cicd-vm">Target VM Connection</label>
+                <select id="cicd-vm">
+                  <option value="">-- Select a target VM --</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="cicd-branch">Target Branch</label>
+                <input id="cicd-branch" type="text" value="dev" />
+              </div>
+              <div>
+                <label class="field-label" for="cicd-hostname">Public Dev Hostname (URL)</label>
+                <input id="cicd-hostname" type="text" placeholder="e.g. dev.talk-api.algorizz.com" />
+              </div>
+              <div>
+                <label class="field-label" for="cicd-port">Host Port (auto-allocated if blank)</label>
+                <input id="cicd-port" type="number" placeholder="5060" />
+              </div>
+              <div>
+                <label class="field-label" for="cicd-health-path">Health Endpoint</label>
+                <input id="cicd-health-path" type="text" value="/health" placeholder="/health" />
+              </div>
+              <div>
+                <label class="field-label" for="cicd-acr-repo">ACR Repository Name</label>
+                <input id="cicd-acr-repo" type="text" placeholder="auto from repo slug" />
+              </div>
+              <div>
+                <label class="field-label" for="cicd-runner">Runner Label &amp; GH Environment</label>
+                <div class="form-inline">
+                  <input id="cicd-runner" type="text" value="algorizz-self-hosted-runner" />
+                  <input id="cicd-gh-env" type="text" value="development" class="input-xs" />
+                </div>
+              </div>
+            </div>
+
+            <label class="field-label">Execution Mode</label>
+            <div class="radio-row">
+              <label><input type="radio" name="cicd-mode" value="dry_run" checked /> Preview / Dry-Run (Phases A-C + F safe plan)</label>
+              <label><input type="radio" name="cicd-mode" value="live" /> Live Execute (SSH clone, push &amp; VPS setup)</label>
+            </div>
+
+            <div id="cicd-live-options" class="sub-box hidden">
+              <label class="checkbox-row">
+                <input type="checkbox" id="cicd-push-dev" checked />
+                <span>Commit &amp; push <code>Dockerfile</code>, <code>docker-compose.dev.yml</code> &amp; <code>.github/workflows/hostinger-dev.yaml</code> to <code>dev</code></span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="cicd-provision-vm" checked />
+                <span>Prepare <code>&lt;DEPLOY_PATH&gt;</code> &amp; check live VPS ports over SSH</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="cicd-approve-routing" />
+                <span><strong>Approve Phase D:</strong> Write &amp; reload Nginx reverse proxy on VPS (human-approval gate)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="cicd-create-dev" />
+                <span>Create <code>dev</code> branch automatically if missing on remote</span>
+              </label>
+            </div>
+
+            <div class="actions-row mt-12">
+              <button class="btn-primary" id="btn-run-cicd">Run Dev Deployment Pipeline</button>
+              <span class="spinner hidden" id="cicd-spinner">Running Phases A-F...</span>
+            </div>
+          </section>
+
+          <section class="blade">
+            <div class="blade-header">
+              <h2>Deployment Registry (<code>deployment_records</code>)</h2>
+              <span class="tag" id="deployments-count-tag">0 Dev URLs</span>
+            </div>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Dev URL</th>
+                    <th>VPS &amp; Path</th>
+                    <th>Ports (Host:Container)</th>
+                    <th>Container</th>
+                    <th>Branch</th>
+                    <th>Last Tag</th>
+                  </tr>
+                </thead>
+                <tbody id="cicd-deployments-tbody">
+                  <tr><td colspan="7" class="empty-state">No dev deployments recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="blade">
+            <div class="blade-header">
+              <h2>CI/CD Setup Runs</h2>
+              <span class="tag" id="cicd-count-tag">0 Runs</span>
+            </div>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>Repository</th>
+                    <th>Dev URL</th>
+                    <th>Host Port</th>
+                    <th>Target VM</th>
+                    <th>Stack</th>
+                    <th>Mode</th>
+                    <th>Created</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="cicd-runs-tbody">
+                  <tr><td colspan="8" class="empty-state">No CI/CD runs yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="blade hidden" id="cicd-result-card">
+            <div class="blade-header">
+              <h2 id="cicd-result-title">Dev Runbook Pipeline Output</h2>
+              <span class="pill pill-ok" id="cicd-result-stack">stack: auto</span>
+            </div>
+
+            <div id="cicd-steps" class="steps-row"></div>
+
+            <div class="blade-grid-2 mt-16">
+              <div>
+                <div class="sub-header">
+                  <h3 class="section-subtitle"><code>.github/workflows/hostinger-dev.yaml</code></h3>
+                  <button class="btn-ghost btn-sm" id="btn-copy-workflow">Copy Workflow</button>
+                </div>
+                <pre id="cicd-workflow-yaml" class="code-box tall"></pre>
+
+                <div class="sub-header mt-12">
+                  <h3 class="section-subtitle"><code>Dockerfile</code></h3>
+                  <button class="btn-ghost btn-sm" id="btn-copy-dockerfile">Copy Dockerfile</button>
+                </div>
+                <pre id="cicd-dockerfile" class="code-box"></pre>
+              </div>
+              <div>
+                <div class="sub-header">
+                  <h3 class="section-subtitle"><code>docker-compose.dev.yml</code></h3>
+                  <button class="btn-ghost btn-sm" id="btn-copy-deploy">Copy Compose</button>
+                </div>
+                <pre id="cicd-deploy-script" class="code-box"></pre>
+
+                <div class="sub-header mt-12">
+                  <h3 class="section-subtitle">Steps 7-9: Nginx, DNS &amp; Certbot</h3>
+                  <button class="btn-ghost btn-sm" id="btn-copy-nginx">Copy Nginx</button>
+                </div>
+                <pre id="cicd-nginx-certbot" class="code-box"></pre>
+
+                <h3 class="section-subtitle mt-12">GitHub Environment Variables &amp; Secrets</h3>
+                <div id="cicd-secrets-list" class="detail-box"></div>
+
+                <h3 class="section-subtitle mt-12">Phase F: Deployment Record &amp; Logs</h3>
+                <pre id="cicd-logs" class="code-box small"></pre>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- TAB 5: PROJECT DOC HELPER -->
+        <main class="tab-panel" id="tab-docs">
+          <div class="command-bar">
+            <button class="cmd-btn primary" id="btn-doc-new-proj">+ New Project</button>
+            <button class="cmd-btn hidden" id="btn-doc-back-list">&larr; All Projects</button>
+            <button class="cmd-btn" id="btn-doc-refresh">&#8635; Refresh</button>
+          </div>
+
+          <!-- CREATE / EDIT PROJECT DRAWER -->
+          <section class="blade create-drawer hidden" id="doc-create-panel">
+            <div class="blade-header">
+              <h2 id="doc-form-title">Create New Project</h2>
+              <button class="btn-ghost btn-sm" id="btn-close-new-proj">Close</button>
+            </div>
+            <input type="hidden" id="doc-edit-id" value="" />
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="doc-proj-name">Project Name</label>
+                <input id="doc-proj-name" type="text" placeholder="e.g. Chassis Internal" />
+              </div>
+              <div>
+                <label class="field-label" for="doc-proj-repo">Linked Repo / Workspace</label>
+                <input id="doc-proj-repo" type="text" placeholder="owner/repo or local folder" />
+              </div>
+              <div>
+                <label class="field-label" for="doc-proj-start">Start Date</label>
+                <input id="doc-proj-start" type="date" />
+              </div>
+              <div>
+                <label class="field-label" for="doc-proj-end">Target End Date</label>
+                <input id="doc-proj-end" type="date" />
+              </div>
+              <div>
+                <label class="field-label" for="doc-proj-phase">Timeline Phase</label>
+                <select id="doc-proj-phase">
+                  <option value="kickoff">Kickoff / Discovery</option>
+                  <option value="build">Build &amp; Integration</option>
+                  <option value="pre_release">Testing / Pre-Release</option>
+                  <option value="launch">Launch / Maintenance</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="doc-proj-stack">Tech Stack (auto/manual)</label>
+                <input id="doc-proj-stack" type="text" placeholder="Python, PostgreSQL, LangGraph..." />
+              </div>
+            </div>
+
+            <label class="field-label" for="doc-proj-desc">Project Description</label>
+            <textarea id="doc-proj-desc" rows="2" placeholder="Brief summary of goals and scope..."></textarea>
+
+            <label class="field-label" for="doc-proj-init-ctx">Initial Project Context (optional)</label>
+            <textarea id="doc-proj-init-ctx" rows="2" placeholder="Paste initial architecture notes or summary from Antigravity/Claude..."></textarea>
+
+            <div class="actions-row">
+              <button class="btn-primary" id="btn-doc-save-proj">Save Project</button>
+            </div>
+          </section>
+
+          <!-- PROJECTS TABLE VIEW -->
+          <section class="blade" id="doc-projects-table-view">
+            <div class="blade-header">
+              <h2>Projects (<code>project-doc-helper</code>)</h2>
+              <span class="tag" id="doc-projects-count-tag">0 Projects</span>
+            </div>
+            <p class="muted">Click <strong>Open</strong> on any project to see its stored context, AI timeline suggestions, and generate/download Architecture Docs, Technical Docs, and Weekly Reports.</p>
+            <div class="table-wrap">
+              <table class="portal-table">
+                <thead>
+                  <tr>
+                    <th>Project Name</th>
+                    <th>Repository</th>
+                    <th>Timeline</th>
+                    <th>Phase</th>
+                    <th>Docs Created</th>
+                    <th>Next Suggested Doc</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="doc-projects-tbody">
+                  <tr><td colspan="7" class="empty-state">No projects created yet. Click <strong>+ New Project</strong> above to start.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- OPENED PROJECT WORKSPACE VIEW (LEFT: CONTEXT & PROMPTS | RIGHT: SUGGESTIONS & ALL DOCS) -->
+          <div id="doc-project-workspace" class="hidden">
+            <div class="project-banner">
+              <div>
+                <h2 id="ws-proj-title">Project</h2>
+                <p class="muted" id="ws-proj-meta">-</p>
+              </div>
+              <div class="actions-row compact">
+                <span class="tag" id="ws-week-badge">Week 1</span>
+                <button class="btn-secondary btn-sm" id="btn-ws-edit-proj">Edit Timeline</button>
+              </div>
+            </div>
+
+            <div class="workspace-split mt-12">
+              <!-- LEFT PANE: CONTEXT + ANTIGRAVITY/CLAUDE PROMPT HELPER -->
+              <div class="workspace-col">
+                <section class="blade">
+                  <div class="blade-header">
+                    <h2>Project Timeline &amp; Context</h2>
+                    <span class="pill pill-ok" id="doc-ctx-count">0 snapshots</span>
+                  </div>
+                  <div class="timeline-bar-wrap" id="doc-timeline-wrap">
+                    <div class="kv-row">
+                      <span id="doc-timeline-label">Week 1</span>
+                      <strong id="doc-timeline-pct">Ongoing</strong>
+                    </div>
+                    <div class="progress-track"><div class="progress-fill" id="doc-progress-fill" style="width:30%"></div></div>
+                  </div>
+                  <h3 class="section-subtitle mt-12">Stored Project Context</h3>
+                  <pre id="doc-stored-context" class="code-box small">No context stored yet.</pre>
+                </section>
+
+                <section class="blade">
+                  <div class="blade-header">
+                    <h2>Antigravity / Claude Prompt Helper</h2>
+                    <span class="tag">Step 1 &rarr; Step 2</span>
+                  </div>
+                  <div class="preset-row">
+                    <button class="btn-chip doc-type-chip active" data-doctype="arch">Architecture Doc</button>
+                    <button class="btn-chip doc-type-chip" data-doctype="tech">Technical Doc</button>
+                    <button class="btn-chip doc-type-chip" data-doctype="weekly">Weekly Report</button>
+                    <button class="btn-chip doc-type-chip" data-doctype="runbook">Dev Runbook</button>
+                    <button class="btn-chip doc-type-chip" data-doctype="context">Context Snapshot</button>
+                  </div>
+
+                  <div class="sub-header mt-8">
+                    <label class="field-label">1. Copy Suggested Prompt for Antigravity / Claude</label>
+                    <button class="btn-secondary btn-sm" id="btn-copy-ai-prompt">Copy Prompt</button>
+                  </div>
+                  <textarea id="doc-suggested-prompt" rows="6" readonly></textarea>
+
+                  <div class="form-grid mt-8">
+                    <div>
+                      <label class="field-label" for="doc-source-tool">AI Tool Used</label>
+                      <select id="doc-source-tool">
+                        <option value="Antigravity">Antigravity</option>
+                        <option value="Claude">Claude</option>
+                        <option value="ChatGPT">ChatGPT</option>
+                        <option value="Other AI">Other AI Tool</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="doc-custom-title">Document Title (optional)</label>
+                      <input id="doc-custom-title" type="text" placeholder="Auto-named from project &amp; week" />
+                    </div>
+                  </div>
+
+                  <label class="field-label" for="doc-ai-output">2. Paste AI Output (stored to context &amp; formatted with LLM)</label>
+                  <textarea id="doc-ai-output" rows="5" placeholder="Paste the output from Antigravity or Claude here..."></textarea>
+
+                  <div class="actions-row wrap">
+                    <button class="btn-primary" id="btn-generate-doc">Write Formatted Doc (LLM)</button>
+                    <button class="btn-secondary" id="btn-save-context-only">Save Context Only</button>
+                    <span class="spinner hidden" id="doc-write-spinner">Writing formatted doc with LLM...</span>
+                  </div>
+                </section>
+              </div>
+
+              <!-- RIGHT PANE: AI SUGGESTIONS + ALL GENERATED DOCS -->
+              <div class="workspace-col">
+                <section class="blade">
+                  <div class="blade-header">
+                    <h2>AI Timeline Suggestions</h2>
+                    <div class="actions-row compact">
+                      <span class="spinner hidden" id="doc-suggest-spinner">Thinking...</span>
+                      <button class="btn-primary btn-sm" id="btn-generate-suggestions">&#10024; Generate Suggestions (LLM)</button>
+                    </div>
+                  </div>
+                  <p class="muted">Timeline &amp; context-aware recommendations for what to document next:</p>
+                  <div id="doc-recommendations-list" class="list-box compact"></div>
+                </section>
+
+                <section class="blade">
+                  <div class="blade-header">
+                    <h2>All Project Documents</h2>
+                    <div class="actions-row compact">
+                      <button class="btn-secondary btn-sm" onclick="quickWriteDoc('arch')">+ Write Arch</button>
+                      <button class="btn-secondary btn-sm" onclick="quickWriteDoc('tech')">+ Write Tech</button>
+                      <button class="btn-secondary btn-sm" onclick="quickWriteDoc('weekly')">+ Write Weekly</button>
+                      <button class="btn-primary btn-sm" onclick="quickWriteDoc('runbook')">+ Write Runbook</button>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="portal-table">
+                      <thead>
+                        <tr>
+                          <th>Document Title</th>
+                          <th>Type</th>
+                          <th>Week</th>
+                          <th>Created</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody id="doc-saved-tbody">
+                        <tr><td colspan="5" class="empty-state">No documents generated yet.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                <section class="blade hidden" id="doc-preview-wrap">
+                  <div class="blade-header">
+                    <h2 id="doc-preview-title">Formatted Document Reader</h2>
+                    <div class="actions-row compact">
+                      <a class="btn-primary btn-sm" id="doc-dl-docx" href="#" download>Download .docx</a>
+                      <a class="btn-secondary btn-sm" id="doc-dl-md" href="#" download>Download .md</a>
+                      <a class="btn-secondary btn-sm" id="doc-dl-html" href="#" download>Download .html</a>
+                    </div>
+                  </div>
+                  <div id="doc-preview-rendered" class="doc-reader"></div>
+                </section>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
