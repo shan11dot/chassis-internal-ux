@@ -24,6 +24,8 @@ import db as pg_db  # noqa: E402
 
 DATA_DIR = DOC_HELPER_DIR / "data"
 DOCS_DIR = DATA_DIR / "docs"
+TEMPLATES_DIR = DATA_DIR / "templates"
+SCOPES_DIR = DATA_DIR / "scopes"
 STATE_FILE = DATA_DIR / "projects_state.json"
 _LOCK = threading.RLock()
 
@@ -31,6 +33,8 @@ _LOCK = threading.RLock()
 def ensure_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
+    SCOPES_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _default_state() -> Dict[str, Any]:
@@ -89,7 +93,8 @@ def _sync_state_to_pg(state: Dict[str, Any]) -> None:
             f"""
             INSERT INTO doc_projects (
                 id, name, description, repo_name, start_date, target_end_date,
-                phase, tech_stack, merged_context, ai_suggestions, created_at, updated_at
+                phase, tech_stack, merged_context, ai_suggestions, style_profile,
+                scope_filename, scope_text, developers, tasks, created_at, updated_at
             ) VALUES (
                 {pg_db.sql_b64_text(p['id'])},
                 {pg_db.sql_b64_text(p.get('name', ''))},
@@ -101,6 +106,11 @@ def _sync_state_to_pg(state: Dict[str, Any]) -> None:
                 {pg_db.sql_b64_text(p.get('tech_stack', ''))},
                 {pg_db.sql_b64_text(p.get('merged_context', ''))},
                 {pg_db.sql_b64_json(p.get('ai_suggestions', []))},
+                {pg_db.sql_b64_json(p.get('style_profile', {}))},
+                {pg_db.sql_b64_text(p.get('scope_filename', ''))},
+                {pg_db.sql_b64_text(p.get('scope_text', ''))},
+                {pg_db.sql_b64_json(p.get('developers', []))},
+                {pg_db.sql_b64_json(p.get('tasks', []))},
                 {pg_db.sql_b64_text(p.get('created_at', ''))},
                 {pg_db.sql_b64_text(p.get('updated_at', ''))}
             )
@@ -114,6 +124,11 @@ def _sync_state_to_pg(state: Dict[str, Any]) -> None:
                 tech_stack = EXCLUDED.tech_stack,
                 merged_context = EXCLUDED.merged_context,
                 ai_suggestions = EXCLUDED.ai_suggestions,
+                style_profile = EXCLUDED.style_profile,
+                scope_filename = EXCLUDED.scope_filename,
+                scope_text = EXCLUDED.scope_text,
+                developers = EXCLUDED.developers,
+                tasks = EXCLUDED.tasks,
                 updated_at = EXCLUDED.updated_at;
             """
         )
@@ -129,6 +144,50 @@ def _sync_state_to_pg(state: Dict[str, Any]) -> None:
                     {pg_db.sql_b64_text(c.get('doc_type', 'context'))},
                     {pg_db.sql_b64_text(c.get('content', ''))},
                     {pg_db.sql_b64_text(c.get('added_at', ''))}
+                );
+                """
+            )
+        stmts.append(f"DELETE FROM doc_project_developers WHERE project_id = {pg_db.sql_b64_text(p['id'])};")
+        for dev in p.get("developers", []):
+            stmts.append(
+                f"""
+                INSERT INTO doc_project_developers (id, project_id, name, role, skills, capacity, created_at)
+                VALUES (
+                    {pg_db.sql_b64_text(dev.get('id', new_id('dev')))},
+                    {pg_db.sql_b64_text(p['id'])},
+                    {pg_db.sql_b64_text(dev.get('name', ''))},
+                    {pg_db.sql_b64_text(dev.get('role', ''))},
+                    {pg_db.sql_b64_text(dev.get('skills', ''))},
+                    {pg_db.sql_b64_text(dev.get('capacity', ''))},
+                    {pg_db.sql_b64_text(dev.get('created_at', now_iso()))}
+                );
+                """
+            )
+        stmts.append(f"DELETE FROM doc_project_tasks WHERE project_id = {pg_db.sql_b64_text(p['id'])};")
+        for tk in p.get("tasks", []):
+            stmts.append(
+                f"""
+                INSERT INTO doc_project_tasks (
+                    id, project_id, task_key, title, description, phase, week_number,
+                    start_date, due_date, assigned_to, assigned_role, required_skills,
+                    priority, status, estimated_hours, updated_at
+                ) VALUES (
+                    {pg_db.sql_b64_text(tk.get('id', new_id('task')))},
+                    {pg_db.sql_b64_text(p['id'])},
+                    {pg_db.sql_b64_text(tk.get('task_key', ''))},
+                    {pg_db.sql_b64_text(tk.get('title', ''))},
+                    {pg_db.sql_b64_text(tk.get('description', ''))},
+                    {pg_db.sql_b64_text(tk.get('phase', 'build'))},
+                    {int(tk.get('week_number') or 1)},
+                    {pg_db.sql_b64_text(tk.get('start_date', ''))},
+                    {pg_db.sql_b64_text(tk.get('due_date', ''))},
+                    {pg_db.sql_b64_text(tk.get('assigned_to', ''))},
+                    {pg_db.sql_b64_text(tk.get('assigned_role', ''))},
+                    {pg_db.sql_b64_text(tk.get('required_skills', ''))},
+                    {pg_db.sql_b64_text(tk.get('priority', 'MEDIUM'))},
+                    {pg_db.sql_b64_text(tk.get('status', 'TODO'))},
+                    {int(tk.get('estimated_hours') or 8)},
+                    {pg_db.sql_b64_text(tk.get('updated_at', now_iso()))}
                 );
                 """
             )
@@ -200,6 +259,14 @@ def _load_state_from_pg() -> Optional[Dict[str, Any]]:
             p["context_entries"] = ctx_by_proj.get(p["id"], [])
             if not isinstance(p.get("ai_suggestions"), list):
                 p["ai_suggestions"] = []
+            if not isinstance(p.get("style_profile"), dict):
+                p["style_profile"] = {}
+            if not isinstance(p.get("developers"), list):
+                p["developers"] = []
+            if not isinstance(p.get("tasks"), list):
+                p["tasks"] = []
+            p.setdefault("scope_filename", "")
+            p.setdefault("scope_text", "")
             projects.append(p)
 
         return {"projects": projects, "documents": doc_rows or []}
@@ -287,6 +354,11 @@ def create_or_update_project(payload: Dict[str, Any], project_id: Optional[str] 
         context_entries: List[Dict[str, Any]] = list(existing.get("context_entries", [])) if existing else []
         merged_context = existing.get("merged_context", "") if existing else ""
         ai_suggestions = existing.get("ai_suggestions", []) if existing else []
+        style_profile = existing.get("style_profile", {}) if existing else {}
+        scope_filename = existing.get("scope_filename", "") if existing else ""
+        scope_text = existing.get("scope_text", "") if existing else ""
+        developers = existing.get("developers", []) if existing else []
+        tasks = existing.get("tasks", []) if existing else []
 
         if initial_context:
             context_entries.append({
@@ -310,6 +382,11 @@ def create_or_update_project(payload: Dict[str, Any], project_id: Optional[str] 
             "merged_context": merged_context,
             "context_entries": context_entries,
             "ai_suggestions": ai_suggestions,
+            "style_profile": style_profile,
+            "scope_filename": scope_filename,
+            "scope_text": scope_text,
+            "developers": developers,
+            "tasks": tasks,
             "created_at": existing.get("created_at", now_iso()) if existing else now_iso(),
             "updated_at": now_iso(),
         }
@@ -335,6 +412,62 @@ def save_project_ai_suggestions(project_id: str, suggestions: List[Dict[str, Any
         return project
 
 
+def save_project_reference_template(
+    project_id: str,
+    docx_bytes: bytes,
+    filename: str,
+    style_profile: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Save the uploaded reference `.docx` and its extracted `style_profile.json`
+    under `project-doc-helper/data/templates/<project_id>/` and persist to DB.
+    """
+    with _LOCK:
+        ensure_dirs()
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+
+        tpl_dir = TEMPLATES_DIR / project["id"]
+        tpl_dir.mkdir(parents=True, exist_ok=True)
+
+        ref_path = tpl_dir / "reference.docx"
+        ref_path.write_bytes(docx_bytes)
+
+        profile_with_paths = {
+            **style_profile,
+            "source_filename": filename,
+            "reference_docx_path": str(ref_path),
+            "style_json_path": str(tpl_dir / "style_profile.json"),
+            "updated_at": now_iso(),
+        }
+
+        json_path = tpl_dir / "style_profile.json"
+        json_path.write_text(json.dumps(profile_with_paths, indent=2), encoding="utf-8")
+
+        project["style_profile"] = profile_with_paths
+        project["updated_at"] = now_iso()
+        save_doc_state(state)
+        return project
+
+
+def get_project_style_profile(project: Dict[str, Any]) -> Dict[str, Any]:
+    """Load `style_profile.json` from disk if present, otherwise return project's stored style_profile."""
+    pid = project.get("id", "")
+    if pid:
+        json_path = TEMPLATES_DIR / pid / "style_profile.json"
+        if json_path.exists():
+            try:
+                data = json.loads(json_path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+    sp = project.get("style_profile")
+    return sp if isinstance(sp, dict) else {}
+
+
 def delete_project(project_id: str) -> bool:
     with _LOCK:
         state = load_doc_state()
@@ -343,5 +476,206 @@ def delete_project(project_id: str) -> bool:
         if len(state["projects"]) == before:
             return False
         state["documents"] = [d for d in state["documents"] if d.get("project_id") != project_id]
+        save_doc_state(state)
+        return True
+
+
+def save_project_scope_file(
+    project_id: str,
+    file_bytes: bytes,
+    filename: str,
+    scope_text: str,
+    append_to_context: bool = True,
+) -> Dict[str, Any]:
+    """Persist uploaded scope PDF/DOCX and extracted scope text for the project."""
+    with _LOCK:
+        ensure_dirs()
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+
+        scope_dir = SCOPES_DIR / project["id"]
+        scope_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = Path(filename).name or "scope.pdf"
+        (scope_dir / safe_name).write_bytes(file_bytes)
+
+        project["scope_filename"] = safe_name
+        project["scope_text"] = scope_text.strip()
+
+        if append_to_context and scope_text.strip():
+            entries = list(project.get("context_entries", []))
+            entries.append({
+                "id": new_id("ctx"),
+                "source": f"scope_file:{safe_name}",
+                "doc_type": "scope",
+                "content": scope_text.strip()[:8000],
+                "added_at": now_iso(),
+            })
+            project["context_entries"] = entries
+            header = f"### Project Scope ({safe_name} @ {now_iso()})"
+            prev = (project.get("merged_context") or "").strip()
+            excerpt = scope_text.strip()[:6000]
+            project["merged_context"] = f"{prev}\n\n{header}\n{excerpt}" if prev else f"{header}\n{excerpt}"
+
+        project["updated_at"] = now_iso()
+        save_doc_state(state)
+        return project
+
+
+def _norm_csv_text(val: Any) -> str:
+    if isinstance(val, list):
+        return ", ".join(str(x).strip() for x in val if str(x).strip())
+    return str(val or "").strip()
+
+
+def add_or_update_developer(
+    project_id: str,
+    payload: Dict[str, Any],
+    dev_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    with _LOCK:
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+
+        devs: List[Dict[str, Any]] = list(project.get("developers", []))
+        existing = next((d for d in devs if d.get("id") == dev_id), None) if dev_id else None
+
+        name = (payload.get("name") if "name" in payload else (existing.get("name", "") if existing else "")).strip()
+        if not name:
+            raise ValueError("Developer name is required.")
+
+        raw_role = payload.get("role") if "role" in payload else (existing.get("role", "Developer") if existing else "Developer")
+        raw_skills = payload.get("skills") if "skills" in payload else (existing.get("skills", "") if existing else "")
+        if "capacity" in payload:
+            raw_cap = payload.get("capacity")
+        elif "capacity_hours" in payload and payload.get("capacity_hours") is not None:
+            raw_cap = f"{payload.get('capacity_hours')} hrs/wk"
+        else:
+            raw_cap = existing.get("capacity", "40 hrs/wk") if existing else "40 hrs/wk"
+
+        record = {
+            "id": existing["id"] if existing else new_id("dev"),
+            "name": name,
+            "role": str(raw_role or "Developer").strip(),
+            "skills": _norm_csv_text(raw_skills),
+            "capacity": str(raw_cap or "40 hrs/wk").strip(),
+            "created_at": existing.get("created_at", now_iso()) if existing else now_iso(),
+        }
+        if existing:
+            devs = [record if d.get("id") == existing["id"] else d for d in devs]
+        else:
+            devs.append(record)
+
+        project["developers"] = devs
+        project["updated_at"] = now_iso()
+        save_doc_state(state)
+        return record
+
+
+def delete_developer(project_id: str, dev_id: str) -> bool:
+    with _LOCK:
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+        devs = list(project.get("developers", []))
+        filtered = [d for d in devs if d.get("id") != dev_id]
+        if len(filtered) == len(devs):
+            return False
+        project["developers"] = filtered
+        project["updated_at"] = now_iso()
+        save_doc_state(state)
+        return True
+
+
+def replace_project_tasks(project_id: str, tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    with _LOCK:
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+        project["tasks"] = tasks
+        project["updated_at"] = now_iso()
+        save_doc_state(state)
+        return tasks
+
+
+def add_or_update_task(
+    project_id: str,
+    payload: Dict[str, Any],
+    task_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    with _LOCK:
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+
+        tasks: List[Dict[str, Any]] = list(project.get("tasks", []))
+        existing = next((t for t in tasks if t.get("id") == task_id), None) if task_id else None
+
+        title = (payload.get("title") if "title" in payload else (existing.get("title", "") if existing else "")).strip()
+        if not title:
+            raise ValueError("Task title is required.")
+
+        assigned_to = str(payload.get("assigned_to") if "assigned_to" in payload else (existing.get("assigned_to", "") if existing else "")).strip()
+        assigned_role = str(payload.get("assigned_role") if "assigned_role" in payload else (existing.get("assigned_role", "") if existing else "")).strip()
+        if not assigned_to and payload.get("assigned_dev_id"):
+            matched_dev = next((d for d in project.get("developers", []) if d.get("id") == payload.get("assigned_dev_id")), None)
+            if matched_dev:
+                assigned_to = matched_dev.get("name", "")
+                assigned_role = assigned_role or matched_dev.get("role", "")
+        elif assigned_to and not assigned_role:
+            matched_dev = next((d for d in project.get("developers", []) if d.get("name", "").lower() == assigned_to.lower()), None)
+            if matched_dev:
+                assigned_role = matched_dev.get("role", "")
+
+        req_skills_raw = payload.get("required_skills") if "required_skills" in payload else (existing.get("required_skills", "") if existing else "")
+
+        next_num = len(tasks) + 1
+        record = {
+            "id": existing["id"] if existing else new_id("task"),
+            "task_key": str(payload.get("task_key") if "task_key" in payload else (existing.get("task_key", f"TASK-{next_num:02d}") if existing else f"TASK-{next_num:02d}")).strip(),
+            "title": title,
+            "description": str(payload.get("description") if "description" in payload else (existing.get("description", "") if existing else "")).strip(),
+            "phase": str(payload.get("phase") if "phase" in payload else (existing.get("phase", "build") if existing else "build")).strip(),
+            "week_number": int(payload.get("week_number") if "week_number" in payload and payload.get("week_number") is not None else (existing.get("week_number", 1) if existing else 1)),
+            "start_date": str(payload.get("start_date") if "start_date" in payload else (existing.get("start_date", project.get("start_date", today_str())) if existing else project.get("start_date", today_str()))).strip(),
+            "due_date": str(payload.get("due_date") if "due_date" in payload else (existing.get("due_date", "") if existing else "")).strip(),
+            "assigned_to": assigned_to,
+            "assigned_role": assigned_role,
+            "required_skills": _norm_csv_text(req_skills_raw),
+            "priority": str(payload.get("priority") if "priority" in payload else (existing.get("priority", "MEDIUM") if existing else "MEDIUM")).strip().upper(),
+            "status": str(payload.get("status") if "status" in payload else (existing.get("status", "TODO") if existing else "TODO")).strip().upper(),
+            "estimated_hours": int(payload.get("estimated_hours") if "estimated_hours" in payload and payload.get("estimated_hours") is not None else (existing.get("estimated_hours", 8) if existing else 8)),
+            "updated_at": now_iso(),
+        }
+
+        if existing:
+            tasks = [record if t.get("id") == existing["id"] else t for t in tasks]
+        else:
+            tasks.append(record)
+
+        project["tasks"] = tasks
+        project["updated_at"] = now_iso()
+        save_doc_state(state)
+        return record
+
+
+def delete_task(project_id: str, task_id: str) -> bool:
+    with _LOCK:
+        state = load_doc_state()
+        project = find_project(state, project_id)
+        if not project:
+            raise ValueError(f"Project '{project_id}' not found.")
+        tasks = list(project.get("tasks", []))
+        filtered = [t for t in tasks if t.get("id") != task_id]
+        if len(filtered) == len(tasks):
+            return False
+        project["tasks"] = filtered
+        project["updated_at"] = now_iso()
         save_doc_state(state)
         return True

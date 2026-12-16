@@ -2,10 +2,10 @@
   "agent_name": "GmailEmailClassifierAgent",
   "agent_slug": "gmail_email_classifier_agent",
   "domain": "email_automation",
-  "description": "Autonomous LangGraph agent connected to Gmail that fetches and classifies emails into ['enquiry', 'support', 'other'].",
-  "user_request": "I want to make an agent that will be connected through my gmail and it will classify my mails into 3 parts enquiry, support, other",
+  "description": "Autonomous LangGraph agent connected to Email that fetches and classifies emails into ['enquiry', 'support', 'other'].",
+  "user_request": "Create the SmartRS Enquiry Capture to Salesforce Opportunity Phase 1 agent for RS Components & Controls (I) Ltd. It must connect to the enquiry mailbox, classify incoming emails into 4 categories (1. Labelled and structured, 2. Unlabelled free text, 3. Description with image, 4. Details in an attachment; plus flag image-only emails to the Operations Console without guessing), extract line items (description, specification, quantity, unit of measure), determine Purpose of Procurement and Opportunity Type, send a pre-filled customer form for missing details, match customers in Salesforce by sender email and GST number (retrieving payer code/account history or creating contact/dummy account), and create Account, Contact, and Opportunity records.",
   "framework": "LangGraph",
-  "created_at": "2026-12-03T14:20:28.500054",
+  "created_at": "2026-12-14T12:41:19.930626",
   "categories": [
     "enquiry",
     "support",

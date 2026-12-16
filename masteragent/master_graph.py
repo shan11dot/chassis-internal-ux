@@ -72,7 +72,8 @@ def analyze_requirements_node(state: MasterAgentState) -> Dict[str, Any]:
 
     # Detect domain
     is_cicd = any(k in lower for k in ["ci/cd", "cicd", "pipeline", "github", "dev branch", "deploy", "vm"])
-    is_email = any(k in lower for k in ["gmail", "email", "mail", "classify"])
+    is_custom_enterprise = any(k in lower for k in ["salesforce", "opportunity", "smartrs", "crm", "erp"])
+    is_email = ("gmail" in lower) or (any(k in lower for k in ["email", "mail", "classify"]) and not is_custom_enterprise)
 
     if is_cicd and not is_email:
         branch_match = re.search(r"branch\s+([a-zA-Z0-9_./-]+)", lower)
@@ -122,6 +123,9 @@ def analyze_requirements_node(state: MasterAgentState) -> Dict[str, Any]:
         logs.append(f"Extracted requirements: source={source}, categories={categories}, name={agent_name}")
     else:
         agent_name, agent_slug = _derive_slug_and_name(req_text)
+        if "smartrs" in lower:
+            agent_name = "SmartRSEnquirySalesforceAgent"
+            agent_slug = "smartrs_enquiry_salesforce_agent"
         requirements = {
             "domain": "general_automation",
             "primary_action": "analyze_and_summarize",

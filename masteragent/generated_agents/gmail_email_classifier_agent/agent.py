@@ -1,6 +1,6 @@
 """
 Generated LangGraph Agent: GmailEmailClassifierAgent
-Description: Autonomous LangGraph agent connected to Gmail that fetches and classifies emails into ['enquiry', 'support', 'other'].
+Description: Autonomous LangGraph agent connected to Email that fetches and classifies emails into ['enquiry', 'support', 'other'].
 Created by: Chassis Internal Master Agent
 """
 import json

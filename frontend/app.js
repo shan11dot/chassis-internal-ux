@@ -5,25 +5,37 @@ const PRESETS = {
 };
 
 const TAB_TITLES = {
-  home: "Portal Overview",
-  master: "Master Agent Builder",
-  github: "GitHub SSH & Repositories",
+  home: "Overview",
+  master: "Agent Builder",
+  testing: "API Testing",
+  github: "GitHub & SSH",
   vms: "Virtual Machines",
-  cicd: "CI/CD Pipelines (dev -> VM)",
-  docs: "Project Doc Helper"
+  cicd: "CI/CD Pipelines",
+  docs: "Projects & Docs"
 };
 
 const state = {
   agents: [],
   tools: [],
+  githubTools: [],
+  toolsRepo: null,
+  agentRepos: [],
+  prebuiltAgents: [],
+  masterPlans: [],
+  activePlan: null,
   github: null,
   repos: [],
   vms: [],
   cicdRuns: [],
   deploymentRecords: [],
   docProjects: [],
+  testingRuns: [],
+  activeTestRun: null,
+  inspectedSpec: null,
+  testDocFile: { filename: "", base64: "" },
   activeProjectId: "",
   activeDocType: "arch",
+  activeDocSubtab: "overview",
   currentAdvisor: null,
   projectDocs: [],
   totalDocsCount: 0,
@@ -177,32 +189,61 @@ document.getElementById("brand-home-link").addEventListener("click", (e) => {
 document.getElementById("btn-toggle-sidebar").addEventListener("click", () => {
   document.getElementById("portal-sidebar").classList.toggle("collapsed");
 });
+const sidebarCollapseBtn = document.getElementById("btn-sidebar-collapse");
+if (sidebarCollapseBtn) {
+  sidebarCollapseBtn.addEventListener("click", () => {
+    document.getElementById("portal-sidebar").classList.toggle("collapsed");
+  });
+}
+function switchSubtab(group, panel) {
+  document.querySelectorAll(`[data-subtab^="${group}:"]`).forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.subtab === `${group}:${panel}`);
+  });
+  document.querySelectorAll(`[id^="subpanel-${group}-"]`).forEach((el) => {
+    el.classList.toggle("active", el.id === `subpanel-${group}-${panel}`);
+  });
+}
 
-// Top-left Create Drawer toggles on each tab
-document.getElementById("btn-toggle-new-agent").addEventListener("click", () => {
-  const panel = document.getElementById("master-create-panel");
-  panel.classList.toggle("hidden");
-  if (!panel.classList.contains("hidden")) document.getElementById("master-prompt").focus();
+document.querySelectorAll("[data-subtab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const [group, panel] = String(btn.dataset.subtab || "").split(":");
+    if (group && panel) switchSubtab(group, panel);
+  });
 });
+
+const openCreateAgentView = () => {
+  switchTab("master");
+  switchSubtab("master", "create");
+  document.getElementById("master-prompt").focus();
+};
+
+const sidebarNewAgentBtn = document.getElementById("btn-sidebar-new-agent");
+if (sidebarNewAgentBtn) sidebarNewAgentBtn.addEventListener("click", openCreateAgentView);
+const homeNewAgentBtn = document.getElementById("btn-home-new-agent");
+if (homeNewAgentBtn) homeNewAgentBtn.addEventListener("click", openCreateAgentView);
+
+document.getElementById("btn-toggle-new-agent").addEventListener("click", openCreateAgentView);
 document.getElementById("btn-close-new-agent").addEventListener("click", () => {
-  document.getElementById("master-create-panel").classList.add("hidden");
+  switchSubtab("master", "list");
 });
 document.getElementById("btn-close-master-result").addEventListener("click", () => {
   document.getElementById("master-result-card").classList.add("hidden");
 });
 
 document.getElementById("btn-toggle-new-repo").addEventListener("click", () => {
-  document.getElementById("repo-connect-panel").scrollIntoView({ behavior: "smooth" });
+  switchSubtab("github", "repos");
   document.getElementById("repo-connect-input").focus();
 });
 document.getElementById("btn-toggle-gh-ssh").addEventListener("click", () => {
-  document.getElementById("gh-ssh-panel").scrollIntoView({ behavior: "smooth" });
+  switchSubtab("github", "ssh");
   document.getElementById("gh-private-key").focus();
 });
 document.getElementById("btn-test-gh-ssh-top").addEventListener("click", () => {
+  switchSubtab("github", "ssh");
   document.getElementById("btn-test-gh-ssh").click();
 });
 document.getElementById("btn-discover-repos-top").addEventListener("click", () => {
+  switchSubtab("github", "ssh");
   document.getElementById("btn-discover-repos").click();
 });
 
@@ -216,7 +257,8 @@ document.getElementById("btn-close-new-vm").addEventListener("click", () => {
 });
 
 document.getElementById("btn-toggle-new-cicd").addEventListener("click", () => {
-  document.getElementById("cicd-create-panel").classList.toggle("hidden");
+  switchSubtab("cicd", "run");
+  document.getElementById("cicd-create-panel").classList.remove("hidden");
 });
 document.getElementById("btn-close-new-cicd").addEventListener("click", () => {
   document.getElementById("cicd-create-panel").classList.add("hidden");
@@ -231,11 +273,13 @@ searchInput.addEventListener("input", () => {
   if (!q) return searchDropdown.classList.add("hidden");
   const items = [
     { label: "Master Agent Builder", type: "Service", tab: "master" },
+    { label: "Testing Helper (Swagger API Agent)", type: "Service", tab: "testing" },
     { label: "GitHub SSH & Repositories", type: "Service", tab: "github" },
     { label: "Virtual Machines", type: "Service", tab: "vms" },
     { label: "CI/CD Pipelines (dev -> VM)", type: "Service", tab: "cicd" },
-    { label: "Project Doc Helper", type: "Service", tab: "docs" },
+    { label: "Project Helper", type: "Service", tab: "docs" },
     ...state.agents.map((a) => ({ label: a.agent_name, type: "Agent", tab: "master" })),
+    ...state.testingRuns.map((t) => ({ label: t.api_title || t.swagger_url, type: "API Test Report", tab: "testing" })),
     ...state.repos.map((r) => ({ label: r.full_name, type: "GitHub Repo", tab: "github" })),
     ...state.vms.map((v) => ({ label: `${v.name} (${v.host})`, type: "Virtual Machine", tab: "vms" })),
     ...state.docProjects.map((p) => ({ label: p.name, type: "Project", tab: "docs", projectId: p.id }))
@@ -264,6 +308,20 @@ searchDropdown.addEventListener("click", (e) => {
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".topbar-search")) searchDropdown.classList.add("hidden");
+});
+
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  } else if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (e.key === "Escape") {
+    searchDropdown.classList.add("hidden");
+    if (document.activeElement === searchInput) searchInput.blur();
+  }
 });
 
 // =========================================================================
@@ -297,10 +355,19 @@ function updateOverviewBadges() {
     document.getElementById("home-db-status").textContent = "Fallback Mode";
   }
 
-  document.getElementById("badge-agents").textContent = `Agents: ${state.agents.length}`;
-  document.getElementById("badge-repos").textContent = `Repos: ${state.repos.length}`;
-  document.getElementById("badge-vms").textContent = `VMs: ${state.vms.length}`;
-  document.getElementById("badge-docs").textContent = `Docs: ${state.totalDocsCount}`;
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setTxt("badge-agents", state.agents.length);
+  setTxt("badge-repos", state.repos.length);
+  setTxt("badge-vms", state.vms.length);
+  setTxt("badge-docs", state.totalDocsCount);
+  setTxt("badge-tests", state.testingRuns.length);
+  setTxt(
+    "sidebar-total-count",
+    state.agents.length + state.repos.length + state.vms.length + state.docProjects.length + state.testingRuns.length
+  );
 
   const ghPill = document.getElementById("badge-github");
   if (state.github?.ssh_verified) {
@@ -322,6 +389,8 @@ function renderHomeOverview() {
   document.getElementById("home-stat-vms").textContent = String(state.vms.length);
   document.getElementById("home-stat-docs").textContent = `${state.docProjects.length} / ${state.totalDocsCount}`;
   document.getElementById("home-tools-count").textContent = String(state.tools.length);
+  const homeTestEl = document.getElementById("home-test-runs-count");
+  if (homeTestEl) homeTestEl.textContent = String(state.testingRuns.length);
 
   const gh = state.github || {};
   document.getElementById("home-gh-status").textContent = gh.ssh_verified
@@ -357,6 +426,13 @@ function renderHomeOverview() {
       status: v.status,
       cls: v.status === "connected" ? "pill-ok" : (v.status === "error" ? "pill-err" : "pill-warn"),
       action: `switchTab('vms')`
+    })),
+    ...state.testingRuns.map((t) => ({
+      name: t.api_title || t.swagger_url,
+      type: "API Test Run",
+      status: `${t.summary?.pass_rate ?? 0}% Pass`,
+      cls: t.status === "PASSED" ? "pill-ok" : "pill-warn",
+      action: `switchTab('testing')`
     }))
   ];
 
@@ -382,7 +458,7 @@ window.openProjectFromHome = (id) => {
 };
 
 document.getElementById("btn-refresh-home").addEventListener("click", () => {
-  Promise.all([loadOverview(), loadMasterData(), loadGithubStatus(), loadVms(), loadCicdRuns(), loadDocProjects()])
+  Promise.all([loadOverview(), loadMasterData(), loadGithubStatus(), loadVms(), loadCicdRuns(), loadDocProjects(), loadTestingRuns()])
     .then(() => toast("Portal refreshed."))
     .catch((err) => toast(err.message, "err"));
 });
@@ -397,35 +473,218 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
 });
 
 async function loadMasterData() {
-  const [toolsRes, agentsRes] = await Promise.all([
+  const [toolsRes, agentsRes, ghCatRes, plansRes] = await Promise.all([
     api("/api/master/tools"),
-    api("/api/master/agents")
+    api("/api/master/agents"),
+    api("/api/master/github-sources").catch(() => ({ tools_repo: null, agent_repos: [], github_tools: [], prebuilt_agents: [] })),
+    api("/api/master/plans").catch(() => ({ plans: [] }))
   ]);
   state.tools = toolsRes.tools || [];
+  state.githubTools = ghCatRes.github_tools || toolsRes.github_tools || [];
+  state.toolsRepo = ghCatRes.tools_repo || toolsRes.tools_repo || null;
+  state.agentRepos = ghCatRes.agent_repos || [];
+  state.prebuiltAgents = ghCatRes.prebuilt_agents || [];
   state.agents = agentsRes.agents || [];
+  state.masterPlans = plansRes.plans || [];
+
   renderTools();
+  renderGithubCatalog();
+  renderMasterPlans();
   renderGeneratedAgents();
   updateOverviewBadges();
 }
 
 function renderTools() {
+  const combined = [
+    ...(state.githubTools || []).map((t) => ({ ...t, _sourceLabel: t.source_repo || "GitHub Tools Repo" })),
+    ...(state.tools || []).map((t) => ({ ...t, _sourceLabel: "local/tools.json" }))
+  ];
+  const countEl = document.getElementById("master-tools-count-tag");
+  if (countEl) countEl.textContent = String(combined.length);
+  const noteEl = document.getElementById("tools-catalog-source-note");
+  if (noteEl) {
+    noteEl.textContent = state.toolsRepo
+      ? `GitHub: ${state.toolsRepo.full_name} (${state.toolsRepo.manifest_path}) + local tools.json`
+      : "Source: local tools.json (connect a GitHub Tools Repo under GitHub Repos)";
+  }
+
   const tbody = document.getElementById("tools-registry-tbody");
-  if (!state.tools.length) {
-    tbody.innerHTML = "<tr><td colspan='4' class='empty-state'>No tools registered in tools.json.</td></tr>";
+  if (!combined.length) {
+    tbody.innerHTML = "<tr><td colspan='4' class='empty-state'>No tools registered yet.</td></tr>";
     return;
   }
-  tbody.innerHTML = state.tools.map((t) => `
+  tbody.innerHTML = combined.map((t) => `
     <tr>
-      <td><strong>${escapeHtml(t.display_name || t.name)}</strong></td>
-      <td><code>${escapeHtml(t.name)}</code></td>
+      <td><strong>${escapeHtml(t.display_name || t.name)}</strong><div class="list-item-meta"><code>${escapeHtml(t.name)}</code></div></td>
+      <td><code>${escapeHtml(t._sourceLabel)}</code></td>
       <td><span class="pill">${escapeHtml(t.category || "tool")}</span></td>
-      <td>${escapeHtml(t.description)}</td>
+      <td>${escapeHtml(t.description || "-")}</td>
     </tr>
   `).join("");
 }
 
+function renderGithubCatalog() {
+  const totalSources = (state.toolsRepo ? 1 : 0) + state.agentRepos.length;
+  const srcBadge = document.getElementById("master-sources-count");
+  if (srcBadge) srcBadge.textContent = String(totalSources);
+
+  const noteEl = document.getElementById("master-catalog-context-note");
+  if (noteEl) {
+    const trLabel = state.toolsRepo ? `${state.toolsRepo.full_name} (${state.githubTools.length} tools)` : "local tools.json";
+    noteEl.textContent = `Tools: ${trLabel} • Pre-built agent repos: ${state.agentRepos.length} (${state.prebuiltAgents.length} agents)`;
+  }
+
+  // Tools Repo card
+  const trPill = document.getElementById("tools-repo-status-pill");
+  const trSummary = document.getElementById("tools-repo-summary");
+  const resyncBtn = document.getElementById("btn-resync-tools-repo");
+  if (state.toolsRepo) {
+    trPill.textContent = `Synced (${state.githubTools.length} tools)`;
+    trPill.className = "pill pill-ok";
+    document.getElementById("tools-repo-input").value = state.toolsRepo.full_name || "";
+    document.getElementById("tools-repo-branch").value = state.toolsRepo.branch || "main";
+    document.getElementById("tools-repo-manifest").value = state.toolsRepo.manifest_path || "tools.md";
+    trSummary.classList.remove("hidden");
+    trSummary.innerHTML = `
+      <div class="kv-row"><span>Repo</span><code>${escapeHtml(state.toolsRepo.full_name)}</code></div>
+      <div class="kv-row"><span>Manifest</span><code>${escapeHtml(state.toolsRepo.manifest_path)} (${escapeHtml(state.toolsRepo.branch)})</code></div>
+      <div class="kv-row"><span>Tools Parsed</span><strong>${state.githubTools.length}</strong></div>
+    `;
+    resyncBtn.classList.remove("hidden");
+  } else {
+    trPill.textContent = "Not Connected";
+    trPill.className = "pill";
+    trSummary.classList.add("hidden");
+    resyncBtn.classList.add("hidden");
+  }
+
+  // Pre-built Agent Repos table
+  const countTag = document.getElementById("agent-repos-count-tag");
+  if (countTag) countTag.textContent = `${state.agentRepos.length} Repos`;
+  const tbody = document.getElementById("master-agent-repos-tbody");
+  if (!state.agentRepos.length) {
+    tbody.innerHTML = "<tr><td colspan='5' class='empty-state'>No pre-built agent repositories added yet. Add one above so Master Agent can reuse them in build plans.</td></tr>";
+    return;
+  }
+  tbody.innerHTML = state.agentRepos.map((src) => {
+    const ags = src.agents || [];
+    const agentSummary = ags.length
+      ? ags.map((a) => `<div><strong>${escapeHtml(a.agent_name)}</strong><div class="list-item-meta">${escapeHtml(a.purpose || "-")}</div></div>`).join("")
+      : "<span class='muted'>No agent summary parsed</span>";
+    const toolsUsed = Array.from(new Set(ags.flatMap((a) => a.tools_used || [])));
+    return `
+      <tr>
+        <td><strong>${escapeHtml(src.full_name)}</strong><div class="list-item-meta"><code>${escapeHtml(src.manifest_path)}</code> (${escapeHtml(src.branch)})</div></td>
+        <td>${agentSummary}</td>
+        <td>${toolsUsed.map((t) => `<code>${escapeHtml(t)}</code>`).join(" ") || "<span class='muted'>-</span>"}</td>
+        <td style="white-space:nowrap;">${escapeHtml((src.updated_at || "").replace("T", " "))}</td>
+        <td>
+          <div class="table-actions">
+            <button class="btn-secondary btn-sm" onclick="syncMasterSource('${escapeHtml(src.id)}')">Sync</button>
+            <button class="btn-danger" onclick="removeMasterSource('${escapeHtml(src.id)}')">Remove</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderMasterPlans() {
+  const tag = document.getElementById("master-plans-count-tag");
+  if (tag) tag.textContent = `${state.masterPlans.length} Plans`;
+  const tbody = document.getElementById("master-plans-tbody");
+  if (!tbody) return;
+  if (!state.masterPlans.length) {
+    tbody.innerHTML = "<tr><td colspan='5' class='empty-state'>No build plans yet. Click <strong>+ Plan New Agent</strong> above.</td></tr>";
+    return;
+  }
+  tbody.innerHTML = state.masterPlans.map((p) => {
+    const tList = (p.tools_to_reuse || []).map((t) => `<code>${escapeHtml(t.name)}</code>`).join(" ") || "-";
+    const aList = (p.agents_to_reuse || []).map((a) => `<code>${escapeHtml(a.agent_name)}</code>`).join(" ") || "<span class='muted'>None</span>";
+    return `
+      <tr>
+        <td><strong>${escapeHtml(p.title)}</strong><div class="list-item-meta">${escapeHtml((p.prompt || "").slice(0, 90))}${(p.prompt || "").length > 90 ? "..." : ""}</div></td>
+        <td>${tList}</td>
+        <td>${aList}</td>
+        <td style="white-space:nowrap;">${escapeHtml((p.created_at || "").replace("T", " "))}</td>
+        <td>
+          <div class="table-actions">
+            <button class="btn-secondary btn-sm" onclick="openMasterPlan('${escapeHtml(p.id)}')">Open Plan</button>
+            <button class="btn-primary btn-sm" onclick="copyMasterPlan('${escapeHtml(p.id)}')">Copy for Claude</button>
+            <button class="btn-danger" onclick="deleteMasterPlan('${escapeHtml(p.id)}')">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderBuildPlan(plan) {
+  if (!plan) return;
+  state.activePlan = plan;
+  const card = document.getElementById("master-plan-card");
+  card.classList.remove("hidden");
+  document.getElementById("plan-title").textContent = `Build Plan: ${plan.title}`;
+  document.getElementById("plan-meta").textContent = `${plan.used_llm ? `Synthesized via ${plan.model || "LLM"}` : "Catalog Planner"} | Tools repo: ${plan.tools_repo} | Agent repos: ${plan.agent_repos_count || 0}`;
+  document.getElementById("plan-dl-md").href = `/api/master/plans/${encodeURIComponent(plan.id)}/download`;
+
+  const toolsEl = document.getElementById("plan-tools-reuse");
+  const reuseTools = plan.tools_to_reuse || [];
+  const newTools = plan.new_tools_needed || [];
+  toolsEl.innerHTML = (!reuseTools.length && !newTools.length)
+    ? "<div class='empty-state'>No tools selected.</div>"
+    : reuseTools.map((t) => `
+        <div class="list-item">
+          <div class="list-item-main">
+            <div class="list-item-title"><code>${escapeHtml(t.name)}</code> <span class="pill pill-ok">${escapeHtml(t.source_repo || "")}</span></div>
+            <div class="list-item-meta">${escapeHtml(t.why_reuse || "")}</div>
+          </div>
+        </div>
+      `).join("") + newTools.map((nt) => `
+        <div class="list-item">
+          <div class="list-item-main">
+            <div class="list-item-title"><code>${escapeHtml(nt.name)}</code> <span class="pill pill-warn">New Tool Needed</span></div>
+            <div class="list-item-meta">${escapeHtml(nt.purpose || "")}</div>
+          </div>
+        </div>
+      `).join("");
+
+  const agentsEl = document.getElementById("plan-agents-reuse");
+  const reuseAgents = plan.agents_to_reuse || [];
+  agentsEl.innerHTML = !reuseAgents.length
+    ? "<div class='empty-state'>No existing pre-built agents matched; starting cleanly from reused tools.</div>"
+    : reuseAgents.map((a) => `
+        <div class="list-item">
+          <div class="list-item-main">
+            <div class="list-item-title">${escapeHtml(a.agent_name)} <span class="pill pill-info">${escapeHtml(a.source_repo || "")}</span></div>
+            <div class="list-item-meta">Tools: ${(a.tools_used || []).map((x) => `<code>${escapeHtml(x)}</code>`).join(" ") || "none"}</div>
+            <div class="list-item-meta">${escapeHtml(a.how_to_reuse || "")}</div>
+          </div>
+        </div>
+      `).join("");
+
+  const struct = plan.proposed_structure || {};
+  document.getElementById("plan-structure-code").textContent = [
+    struct.state_schema ? `State: ${struct.state_schema}\n` : "",
+    ...(struct.folder_layout || [])
+  ].filter(Boolean).join("\n");
+
+  const nodes = struct.nodes || [];
+  document.getElementById("plan-nodes-list").innerHTML = !nodes.length
+    ? "<span class='muted'>No graph nodes defined.</span>"
+    : nodes.map((n) => `
+        <div class="kv-row">
+          <span><strong>${escapeHtml(n.name)}</strong> ${(n.tools || []).map((x) => `<code>${escapeHtml(x)}</code>`).join(" ")}</span>
+          <span class="muted">${escapeHtml(n.role || "")}</span>
+        </div>
+      `).join("");
+
+  document.getElementById("plan-markdown-rendered").innerHTML = renderMarkdownHtml(plan.plan_markdown || "");
+  card.scrollIntoView({ behavior: "smooth" });
+}
+
 function renderGeneratedAgents() {
-  document.getElementById("agents-count-tag").textContent = `${state.agents.length} Agents`;
+  document.getElementById("agents-count-tag").textContent = String(state.agents.length);
   const tbody = document.getElementById("generated-agents-tbody");
   if (!state.agents.length) {
     tbody.innerHTML = "<tr><td colspan='6' class='empty-state'>No generated agents yet. Click <strong>+ New Agent</strong> above.</td></tr>";
@@ -509,6 +768,7 @@ document.getElementById("btn-create-agent").addEventListener("click", async () =
     const testVerif = report.test_verification || {};
 
     document.getElementById("master-result-card").classList.remove("hidden");
+    switchSubtab("master", "list");
     document.getElementById("master-result-title").textContent = `Generated: ${created.name || "New Agent"}`;
     document.getElementById("master-result-status").textContent = report.status || "COMPLETED";
     document.getElementById("res-agent-name").textContent = created.name || "-";
@@ -540,6 +800,146 @@ document.getElementById("btn-create-agent").addEventListener("click", async () =
 
 document.getElementById("btn-refresh-master").addEventListener("click", loadMasterData);
 document.getElementById("btn-copy-agent-code").addEventListener("click", () => copyText(state.lastMasterCode, "agent.py"));
+document.getElementById("btn-master-open-sources")?.addEventListener("click", () => switchSubtab("master", "sources"));
+document.getElementById("btn-close-plan-card")?.addEventListener("click", () => {
+  document.getElementById("master-plan-card").classList.add("hidden");
+});
+document.getElementById("btn-copy-plan-md")?.addEventListener("click", () => {
+  copyText(state.activePlan?.plan_markdown || "", "Claude / Antigravity Build Plan");
+});
+
+document.getElementById("btn-create-plan")?.addEventListener("click", async () => {
+  const prompt = document.getElementById("master-prompt").value.trim();
+  if (!prompt) return toast("Please enter a description for the new agent.", "err");
+
+  const btn = document.getElementById("btn-create-plan");
+  const spinner = document.getElementById("master-spinner");
+  btn.disabled = true;
+  spinner.classList.remove("hidden");
+  try {
+    const res = await api("/api/master/plan", {
+      method: "POST",
+      body: JSON.stringify({ prompt, use_llm: true })
+    });
+    renderBuildPlan(res.plan);
+    await loadMasterData();
+    toast(`Created build plan '${res.plan.title}'!`);
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+    spinner.classList.add("hidden");
+  }
+});
+
+document.getElementById("btn-save-tools-repo")?.addEventListener("click", async () => {
+  const repo = document.getElementById("tools-repo-input").value.trim();
+  const branch = document.getElementById("tools-repo-branch").value.trim() || "main";
+  const manifestPath = document.getElementById("tools-repo-manifest").value.trim();
+  const manifestContent = document.getElementById("tools-repo-manifest-content").value.trim();
+  if (!repo) return toast("Enter your GitHub Tools Repository (owner/repo).", "err");
+  try {
+    const res = await api("/api/master/github-sources", {
+      method: "POST",
+      body: JSON.stringify({
+        repo,
+        kind: "tools_repo",
+        branch,
+        manifest_path: manifestPath,
+        manifest_content: manifestContent
+      })
+    });
+    document.getElementById("tools-repo-manifest-content").value = "";
+    await loadMasterData();
+    toast(`Synced Tools Repo (${(res.github_tools || []).length} tools parsed from ${res.source.manifest_path}).`);
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+document.getElementById("btn-resync-tools-repo")?.addEventListener("click", async () => {
+  if (!state.toolsRepo?.id) return;
+  try {
+    await api(`/api/master/github-sources/${encodeURIComponent(state.toolsRepo.id)}/sync`, { method: "POST", body: "{}" });
+    await loadMasterData();
+    toast("Re-synced Tools Repo manifest.");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+document.getElementById("btn-add-agent-repo")?.addEventListener("click", async () => {
+  const repo = document.getElementById("agent-repo-input").value.trim();
+  const branch = document.getElementById("agent-repo-branch").value.trim() || "main";
+  const manifestPath = document.getElementById("agent-repo-manifest").value.trim();
+  const manifestContent = document.getElementById("agent-repo-manifest-content").value.trim();
+  if (!repo) return toast("Enter a Pre-Built Agent Repository (owner/repo).", "err");
+  try {
+    const res = await api("/api/master/github-sources", {
+      method: "POST",
+      body: JSON.stringify({
+        repo,
+        kind: "agent_repo",
+        branch,
+        manifest_path: manifestPath,
+        manifest_content: manifestContent
+      })
+    });
+    document.getElementById("agent-repo-input").value = "";
+    document.getElementById("agent-repo-manifest-content").value = "";
+    await loadMasterData();
+    toast(`Synced ${(res.source.agents || []).length} agent definition(s) from ${res.source.full_name}.`);
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+window.syncMasterSource = async (id) => {
+  try {
+    await api(`/api/master/github-sources/${encodeURIComponent(id)}/sync`, { method: "POST", body: "{}" });
+    await loadMasterData();
+    toast("Re-synced GitHub manifest.");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
+
+window.removeMasterSource = async (id) => {
+  try {
+    await api(`/api/master/github-sources/${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadMasterData();
+    toast("Removed GitHub source.");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
+
+window.openMasterPlan = (id) => {
+  const plan = state.masterPlans.find((p) => p.id === id);
+  if (plan) {
+    switchSubtab("master", "create");
+    renderBuildPlan(plan);
+  }
+};
+
+window.copyMasterPlan = (id) => {
+  const plan = state.masterPlans.find((p) => p.id === id);
+  if (plan) copyText(plan.plan_markdown || "", "Claude / Antigravity Build Plan");
+};
+
+window.deleteMasterPlan = async (id) => {
+  try {
+    await api(`/api/master/plans/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (state.activePlan?.id === id) {
+      document.getElementById("master-plan-card").classList.add("hidden");
+      state.activePlan = null;
+    }
+    await loadMasterData();
+    toast("Build plan deleted.");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
 
 // =========================================================================
 // GITHUB SSH & REPOS TAB (TABULAR)
@@ -708,7 +1108,11 @@ async function connectRepoFromInput() {
 document.getElementById("btn-connect-repo").addEventListener("click", connectRepoFromInput);
 
 function renderConnectedRepos() {
-  document.getElementById("repos-count-tag").textContent = `${state.repos.length} Repositories`;
+  document.getElementById("repos-count-tag").textContent = String(state.repos.length);
+  const dl = document.getElementById("connected-gh-repos-datalist");
+  if (dl) {
+    dl.innerHTML = (state.repos || []).map((r) => `<option value="${escapeHtml(r.full_name)}"></option>`).join("");
+  }
   const tbody = document.getElementById("connected-repos-tbody");
   if (!state.repos.length) {
     tbody.innerHTML = "<tr><td colspan='6' class='empty-state'>No repositories connected yet.</td></tr>";
@@ -938,7 +1342,7 @@ function renderDeploymentRecords() {
 }
 
 function renderCicdRuns() {
-  document.getElementById("cicd-count-tag").textContent = `${state.cicdRuns.length} Runs`;
+  document.getElementById("cicd-count-tag").textContent = String(state.cicdRuns.length);
   const tbody = document.getElementById("cicd-runs-tbody");
   if (!state.cicdRuns.length) {
     tbody.innerHTML = "<tr><td colspan='8' class='empty-state'>No CI/CD runs yet.</td></tr>";
@@ -995,7 +1399,10 @@ function displayCicdRun(run) {
 
 window.showCicdRun = (runId) => {
   const run = state.cicdRuns.find((r) => r.id === runId);
-  if (run) displayCicdRun(run);
+  if (run) {
+    switchSubtab("cicd", "run");
+    displayCicdRun(run);
+  }
 };
 
 document.getElementById("btn-run-cicd").addEventListener("click", async () => {
@@ -1057,7 +1464,7 @@ document.getElementById("btn-copy-dockerfile").addEventListener("click", () => c
 document.getElementById("btn-copy-nginx").addEventListener("click", () => copyText(state.lastNginxSite, "Nginx & Certbot config"));
 
 // =========================================================================
-// PROJECT DOC HELPER TAB (TABULAR LIST + OPENED WORKSPACE VIEW)
+// PROJECT HELPER TAB (SCOPE, TEAM, TASKS/EXCEL & DOCS)
 // =========================================================================
 function openCreateProjectDrawer(proj = null) {
   const panel = document.getElementById("doc-create-panel");
@@ -1085,7 +1492,86 @@ function openCreateProjectDrawer(proj = null) {
     document.getElementById("doc-proj-desc").value = "";
     document.getElementById("doc-proj-init-ctx").value = "";
   }
+  const refInput = document.getElementById("doc-proj-ref-docx");
+  if (refInput) refInput.value = "";
+  const scopeInput = document.getElementById("doc-proj-scope-file");
+  if (scopeInput) scopeInput.value = "";
   document.getElementById("doc-proj-name").focus();
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || "");
+      const idx = res.indexOf(",");
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error("Failed to read file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadReferenceDocxFile(projectId, file) {
+  const b64 = await readFileAsBase64(file);
+  return api(`/api/docs/projects/${encodeURIComponent(projectId)}/reference-docx`, {
+    method: "POST",
+    body: JSON.stringify({
+      filename: file.name,
+      content_base64: b64
+    })
+  });
+}
+
+async function uploadScopeFile(projectId, file) {
+  const b64 = await readFileAsBase64(file);
+  return api(`/api/docs/projects/${encodeURIComponent(projectId)}/scope`, {
+    method: "POST",
+    body: JSON.stringify({
+      filename: file.name,
+      content_base64: b64
+    })
+  });
+}
+
+function renderProjectStyleProfile(proj) {
+  const sp = proj?.style_profile || {};
+  const hasRef = Boolean(sp.source_filename);
+  document.getElementById("doc-style-name").textContent = hasRef
+    ? `${sp.source_filename}${sp.ai_enriched ? " (AI Analyzed)" : ""}`
+    : "Default Runbook Theme";
+
+  const fonts = sp.fonts || {};
+  document.getElementById("doc-style-fonts").textContent = hasRef
+    ? `${fonts.heading || "Calibri"} / ${fonts.body || "Calibri"} / ${fonts.mono || "Courier New"}`
+    : "Calibri / Courier New";
+
+  const hdr = sp.header || {};
+  const ftr = sp.footer || {};
+  const hdrTxt = hdr.text ? `"${hdr.text.slice(0, 28)}"` : (hdr.logo_filename ? `[Logo: ${hdr.logo_filename}]` : "Document Title");
+  const ftrTxt = ftr.text ? `"${ftr.text.slice(0, 28)}"` : (ftr.has_page_numbers === false ? "None" : "Page X of Y");
+  document.getElementById("doc-style-hf").textContent = `${hdrTxt} | ${ftrTxt}`;
+
+  const clrs = sp.colors || {};
+  const swatchItems = [
+    ["Title", clrs.title || "0D2953"],
+    ["Heading", clrs.heading || "111827"],
+    ["Accent", clrs.accent || "FF9900"],
+    ["Table Header", clrs.table_header_fill || "F5F4F1"],
+    ["Code BG", clrs.code_bg || "F7F6F3"]
+  ];
+  document.getElementById("doc-style-swatches").innerHTML = swatchItems.map(([label, hex]) => `
+    <span class="swatch-chip">
+      <span class="swatch-dot" style="background:#${escapeHtml(String(hex).replace(/^#/, ""))}"></span>
+      ${escapeHtml(label)} <code>#${escapeHtml(String(hex).replace(/^#/, ""))}</code>
+    </span>
+  `).join("");
+
+  const cleanJson = { ...sp };
+  if (cleanJson.header && cleanJson.header.logo_base64) {
+    cleanJson.header = { ...cleanJson.header, logo_base64: `[embedded ${cleanJson.header.logo_filename || "logo"}]` };
+  }
+  document.getElementById("doc-style-json").textContent = JSON.stringify(cleanJson, null, 2);
 }
 
 document.getElementById("btn-doc-new-proj").addEventListener("click", () => openCreateProjectDrawer(null));
@@ -1140,7 +1626,7 @@ function renderDocProjectsTable() {
         <td><strong>${escapeHtml(p.name)}</strong><div class="list-item-meta">${escapeHtml(p.tech_stack || p.description || "")}</div></td>
         <td><code>${escapeHtml(p.repo_name || "-")}</code></td>
         <td>Week ${m.week_number || 1} <span class="list-item-meta">(${escapeHtml(p.start_date || "-")})</span></td>
-        <td><span class="tag">${escapeHtml(p.phase || "kickoff")}</span></td>
+        <td><span class="tag">${escapeHtml(p.phase || "kickoff")}</span><div class="list-item-meta">${(p.developers || []).length} devs &bull; ${(p.tasks || []).length} tasks</div></td>
         <td><strong>${m.docs_count || 0}</strong></td>
         <td>${recBadge}</td>
         <td onclick="event.stopPropagation()">
@@ -1173,6 +1659,20 @@ window.deleteDocProject = async (id) => {
   }
 };
 
+function switchDocSubtab(subtab) {
+  state.activeDocSubtab = subtab || "overview";
+  document.querySelectorAll(".ws-subtab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.docSubtab === state.activeDocSubtab);
+  });
+  document.querySelectorAll(".doc-ws-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `doc-subpanel-${state.activeDocSubtab}`);
+  });
+}
+
+document.querySelectorAll(".ws-subtab").forEach((btn) => {
+  btn.addEventListener("click", () => switchDocSubtab(btn.dataset.docSubtab));
+});
+
 window.openProjectWorkspace = async (projectId) => {
   const proj = state.docProjects.find((p) => p.id === projectId);
   if (!proj) return;
@@ -1182,11 +1682,33 @@ window.openProjectWorkspace = async (projectId) => {
   document.getElementById("doc-create-panel").classList.add("hidden");
   document.getElementById("doc-project-workspace").classList.remove("hidden");
   document.getElementById("btn-doc-back-list").classList.remove("hidden");
+  switchDocSubtab(state.activeDocSubtab || "overview");
+
+  const devsCount = (proj.developers || []).length;
+  const tasksCount = (proj.tasks || []).length;
+  document.getElementById("ws-mini-dev-count").textContent = String(devsCount);
+  document.getElementById("ws-mini-task-count").textContent = String(tasksCount);
+  document.getElementById("ws-subtab-task-badge").textContent = String(tasksCount);
 
   document.getElementById("ws-proj-title").textContent = proj.name;
   document.getElementById("ws-proj-meta").textContent = `${proj.repo_name || "Workspace"} | Stack: ${proj.tech_stack || "Not set"} | Start: ${proj.start_date || "-"}`;
   document.getElementById("doc-ctx-count").textContent = `${(proj.context_entries || []).length} snapshots`;
   document.getElementById("doc-stored-context").textContent = proj.merged_context || "No context saved yet. Copy a prompt below into Antigravity or Claude and paste the output back.";
+  document.getElementById("ws-scope-name").textContent = proj.scope_filename || "None uploaded";
+  const scopeTxt = proj.scope_text || "";
+  document.getElementById("ws-scope-preview").textContent = scopeTxt
+    ? `${scopeTxt.slice(0, 1400)}${scopeTxt.length > 1400 ? "\n... (truncated preview)" : ""}`
+    : "No project scope uploaded yet. Upload a .pdf or .docx scope file above to generate skill-matched tasks.";
+  const wsScopeInput = document.getElementById("ws-scope-file-input");
+  if (wsScopeInput) wsScopeInput.value = "";
+  const dlXlsxBtn = document.getElementById("doc-tasks-dl-xlsx");
+  if (dlXlsxBtn) dlXlsxBtn.href = `/api/docs/projects/${encodeURIComponent(proj.id)}/tasks/export`;
+  renderProjectStyleProfile(proj);
+  renderDevelopersTable(proj);
+  renderTasksTable(proj);
+  document.getElementById("doc-style-json").classList.add("hidden");
+  const wsRefInput = document.getElementById("ws-ref-docx-input");
+  if (wsRefInput) wsRefInput.value = "";
 
   const [advRes, docsRes] = await Promise.all([
     api(`/api/docs/projects/${encodeURIComponent(proj.id)}/advisor`),
@@ -1194,6 +1716,8 @@ window.openProjectWorkspace = async (projectId) => {
   ]);
   state.currentAdvisor = advRes.advisor;
   state.projectDocs = docsRes.documents || [];
+  document.getElementById("ws-mini-doc-count").textContent = String(state.projectDocs.length);
+  document.getElementById("ws-subtab-doc-badge").textContent = String(state.projectDocs.length);
   renderAdvisor();
   renderProjectDocsTable();
   updatePromptDisplay();
@@ -1278,21 +1802,90 @@ document.getElementById("btn-doc-save-proj").addEventListener("click", async () 
     initial_context: document.getElementById("doc-proj-init-ctx").value.trim()
   };
 
+  const saveBtn = document.getElementById("btn-doc-save-proj");
+  const saveSpin = document.getElementById("doc-save-spinner");
+  const refFileInput = document.getElementById("doc-proj-ref-docx");
+  const refFile = refFileInput && refFileInput.files ? refFileInput.files[0] : null;
+  const scopeFileInput = document.getElementById("doc-proj-scope-file");
+  const scopeFile = scopeFileInput && scopeFileInput.files ? scopeFileInput.files[0] : null;
+
+  saveBtn.disabled = true;
+  if (refFile || scopeFile) saveSpin.classList.remove("hidden");
+
   try {
     let data;
+    let savedId = editId;
     if (editId) {
       data = await api(`/api/docs/projects/${encodeURIComponent(editId)}`, { method: "PUT", body: JSON.stringify(payload) });
       toast("Project updated.");
     } else {
       data = await api("/api/docs/projects", { method: "POST", body: JSON.stringify(payload) });
-      state.activeProjectId = data.project.id;
+      savedId = data.project.id;
+      state.activeProjectId = savedId;
       toast("Project created.");
+    }
+    if (scopeFile && savedId) {
+      const scRes = await uploadScopeFile(savedId, scopeFile);
+      toast(`Extracted ${scRes.characters_extracted || 0} chars from scope ${scopeFile.name}!`);
+      scopeFileInput.value = "";
+    }
+    if (refFile && savedId) {
+      await uploadReferenceDocxFile(savedId, refFile);
+      toast(`Extracted style & header/footer from ${refFile.name}!`);
+      refFileInput.value = "";
     }
     document.getElementById("doc-create-panel").classList.add("hidden");
     await loadDocProjects();
   } catch (err) {
     toast(err.message, "err");
+  } finally {
+    saveBtn.disabled = false;
+    saveSpin.classList.add("hidden");
   }
+});
+
+document.getElementById("btn-ws-upload-scope").addEventListener("click", async () => {
+  if (!state.activeProjectId) return toast("Open a project first.", "err");
+  const input = document.getElementById("ws-scope-file-input");
+  const file = input && input.files ? input.files[0] : null;
+  if (!file) return toast("Choose a .pdf or .docx scope file first.", "err");
+
+  const btn = document.getElementById("btn-ws-upload-scope");
+  btn.disabled = true;
+  try {
+    const res = await uploadScopeFile(state.activeProjectId, file);
+    input.value = "";
+    toast(`Scope uploaded (${res.characters_extracted || 0} chars extracted from ${file.name}).`);
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-ws-upload-docx").addEventListener("click", async () => {
+  if (!state.activeProjectId) return toast("Open a project first.", "err");
+  const input = document.getElementById("ws-ref-docx-input");
+  const file = input && input.files ? input.files[0] : null;
+  if (!file) return toast("Choose a .docx reference file first.", "err");
+
+  const btn = document.getElementById("btn-ws-upload-docx");
+  btn.disabled = true;
+  try {
+    await uploadReferenceDocxFile(state.activeProjectId, file);
+    input.value = "";
+    toast(`Style profile extracted and saved from ${file.name}!`);
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-toggle-style-json").addEventListener("click", () => {
+  document.getElementById("doc-style-json").classList.toggle("hidden");
 });
 
 document.getElementById("btn-copy-ai-prompt").addEventListener("click", () => {
@@ -1414,6 +2007,7 @@ window.previewSavedDoc = async (docId) => {
     const data = await api(`/api/docs/documents/${encodeURIComponent(docId)}`);
     const doc = data.document;
     const wrap = document.getElementById("doc-preview-wrap");
+    switchDocSubtab("docs");
     wrap.classList.remove("hidden");
     document.getElementById("doc-preview-title").textContent = `${doc.title} (${doc.doc_label})`;
     document.getElementById("doc-preview-rendered").innerHTML = renderMarkdownHtml(doc.content || "");
@@ -1437,7 +2031,591 @@ window.deleteSavedDoc = async (docId) => {
   }
 };
 
+// =========================================================================
+// PROJECT HELPER: DEVELOPERS & TIMELINE TASKS
+// =========================================================================
+function resetDeveloperForm() {
+  document.getElementById("dev-edit-id").value = "";
+  document.getElementById("dev-name-input").value = "";
+  document.getElementById("dev-role-input").value = "";
+  document.getElementById("dev-skills-input").value = "";
+  document.getElementById("dev-capacity-input").value = "40";
+  document.getElementById("btn-save-developer").textContent = "+ Add Developer";
+  document.getElementById("btn-cancel-edit-dev").classList.add("hidden");
+}
+
+function parseSkillsList(raw) {
+  if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean);
+  return String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function renderDevelopersTable(proj) {
+  const devs = proj?.developers || [];
+  document.getElementById("ws-dev-count-tag").textContent = `${devs.length} Developer${devs.length === 1 ? "" : "s"}`;
+  const tbody = document.getElementById("doc-developers-tbody");
+  const assigneeSel = document.getElementById("new-task-assignee");
+  if (assigneeSel) {
+    assigneeSel.innerHTML = `<option value="">Unassigned</option>` + devs.map((d) =>
+      `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)} (${escapeHtml(d.role || "Developer")})</option>`
+    ).join("");
+  }
+
+  if (!devs.length) {
+    tbody.innerHTML = "<tr><td colspan='5' class='empty-state'>No developers added yet. Add your team above so AI tasks match skills &amp; roles.</td></tr>";
+    return;
+  }
+
+  tbody.innerHTML = devs.map((d) => {
+    const skills = parseSkillsList(d.skills);
+    const capText = d.capacity || (d.capacity_hours ? `${d.capacity_hours} hrs/wk` : "40 hrs/wk");
+    return `
+      <tr>
+        <td><strong>${escapeHtml(d.name)}</strong></td>
+        <td>${escapeHtml(d.role || "Developer")}</td>
+        <td>${skills.map((s) => `<span class="tag">${escapeHtml(s)}</span>`).join(" ") || "<span class='muted'>-</span>"}</td>
+        <td>${escapeHtml(capText)}</td>
+        <td>
+          <div class="table-actions">
+            <button class="btn-secondary btn-sm" onclick="editDeveloperRow('${escapeHtml(d.id)}')">Edit</button>
+            <button class="btn-danger" onclick="deleteDeveloperRow('${escapeHtml(d.id)}')">Remove</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+window.editDeveloperRow = (devId) => {
+  const proj = state.docProjects.find((p) => p.id === state.activeProjectId);
+  const dev = (proj?.developers || []).find((d) => d.id === devId);
+  if (!dev) return;
+  document.getElementById("dev-add-drawer")?.classList.remove("hidden");
+  document.getElementById("dev-edit-id").value = dev.id;
+  document.getElementById("dev-name-input").value = dev.name || "";
+  document.getElementById("dev-role-input").value = dev.role || "";
+  document.getElementById("dev-skills-input").value = parseSkillsList(dev.skills).join(", ");
+  const capNum = parseInt(String(dev.capacity || dev.capacity_hours || "40").replace(/[^0-9]/g, ""), 10) || 40;
+  document.getElementById("dev-capacity-input").value = String(capNum);
+  document.getElementById("btn-save-developer").textContent = "Update Developer";
+  document.getElementById("btn-cancel-edit-dev").classList.remove("hidden");
+  document.getElementById("dev-name-input").focus();
+};
+
+document.getElementById("btn-toggle-add-dev")?.addEventListener("click", () => {
+  document.getElementById("dev-add-drawer")?.classList.toggle("hidden");
+});
+document.getElementById("btn-close-add-dev")?.addEventListener("click", () => {
+  document.getElementById("dev-add-drawer")?.classList.add("hidden");
+});
+document.getElementById("btn-toggle-doc-writer")?.addEventListener("click", () => {
+  document.getElementById("doc-writer-drawer")?.classList.toggle("hidden");
+});
+document.getElementById("btn-close-doc-writer")?.addEventListener("click", () => {
+  document.getElementById("doc-writer-drawer")?.classList.add("hidden");
+});
+
+window.deleteDeveloperRow = async (devId) => {
+  if (!state.activeProjectId) return;
+  try {
+    await api(`/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/developers/${encodeURIComponent(devId)}`, { method: "DELETE" });
+    toast("Developer removed.");
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
+
+document.getElementById("btn-cancel-edit-dev").addEventListener("click", resetDeveloperForm);
+
+document.getElementById("btn-save-developer").addEventListener("click", async () => {
+  if (!state.activeProjectId) return toast("Open a project first.", "err");
+  const devId = document.getElementById("dev-edit-id").value.trim();
+  const hrs = parseInt(document.getElementById("dev-capacity-input").value || "40", 10) || 40;
+  const payload = {
+    name: document.getElementById("dev-name-input").value.trim(),
+    role: document.getElementById("dev-role-input").value.trim(),
+    skills: document.getElementById("dev-skills-input").value.trim(),
+    capacity: `${hrs} hrs/wk`
+  };
+  if (!payload.name) return toast("Developer name is required.", "err");
+
+  try {
+    const url = devId
+      ? `/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/developers/${encodeURIComponent(devId)}`
+      : `/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/developers`;
+    await api(url, { method: devId ? "PUT" : "POST", body: JSON.stringify(payload) });
+    toast(devId ? "Developer updated." : "Developer added.");
+    resetDeveloperForm();
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+function renderTasksTable(proj) {
+  const tasks = proj?.tasks || [];
+  const devs = proj?.developers || [];
+  const tbody = document.getElementById("doc-tasks-tbody");
+  if (!tasks.length) {
+    tbody.innerHTML = "<tr><td colspan='7' class='empty-state'>No tasks created yet. Upload a scope document, add developers, and click <strong>Generate Tasks (AI)</strong>.</td></tr>";
+    return;
+  }
+
+  const statuses = [
+    ["TODO", "Todo"],
+    ["IN_PROGRESS", "In Progress"],
+    ["BLOCKED", "Blocked"],
+    ["DONE", "Done"]
+  ];
+  const prios = [
+    ["HIGH", "High"],
+    ["MEDIUM", "Medium"],
+    ["LOW", "Low"]
+  ];
+
+  tbody.innerHTML = tasks.map((t) => {
+    const curAssignee = (t.assigned_to || "").trim();
+    const devOpts = [`<option value="">Unassigned</option>`].concat(
+      devs.map((d) => `<option value="${escapeHtml(d.name)}" ${curAssignee.toLowerCase() === (d.name || "").toLowerCase() ? "selected" : ""}>${escapeHtml(d.name)} (${escapeHtml(d.role || "Dev")})</option>`)
+    ).join("");
+    const curStatus = String(t.status || "TODO").toUpperCase();
+    const statusOpts = statuses.map(([val, lbl]) => `<option value="${val}" ${curStatus === val ? "selected" : ""}>${lbl}</option>`).join("");
+    const curPrio = String(t.priority || "MEDIUM").toUpperCase();
+    const prioOpts = prios.map(([val, lbl]) => `<option value="${val}" ${curPrio === val ? "selected" : ""}>${lbl}</option>`).join("");
+    const reqSkills = parseSkillsList(t.required_skills).join(", ");
+
+    return `
+      <tr data-task-id="${escapeHtml(t.id)}">
+        <td>
+          <div class="cell-stack">
+            <div class="list-item-meta"><span class="tag">${escapeHtml(t.task_key || "TASK")}</span> &bull; Week ${escapeHtml(String(t.week_number || 1))}</div>
+            <input class="tbl-inp task-title-inp" type="text" value="${escapeHtml(t.title || "")}" />
+            <input class="tbl-inp task-phase-inp" type="text" value="${escapeHtml(t.phase || "build")}" placeholder="Phase" />
+            <input class="tbl-inp task-desc-inp" type="text" value="${escapeHtml(t.description || "")}" placeholder="Task details" />
+          </div>
+        </td>
+        <td>
+          <input class="tbl-inp task-skills-inp" type="text" value="${escapeHtml(reqSkills)}" placeholder="Skills" />
+        </td>
+        <td>
+          <select class="tbl-sel task-dev-sel">${devOpts}</select>
+          <div class="list-item-meta">${escapeHtml(t.assigned_role || "")}</div>
+        </td>
+        <td>
+          <div class="cell-stack">
+            <input class="tbl-inp task-start-inp" type="date" value="${escapeHtml(t.start_date || "")}" />
+            <input class="tbl-inp task-due-inp" type="date" value="${escapeHtml(t.due_date || "")}" />
+          </div>
+        </td>
+        <td>
+          <div class="cell-stack">
+            <input class="tbl-inp-xs task-hours-inp" type="number" min="1" value="${escapeHtml(String(t.estimated_hours || 8))}" />
+            <select class="tbl-sel task-prio-sel">${prioOpts}</select>
+          </div>
+        </td>
+        <td>
+          <select class="tbl-sel task-status-sel">${statusOpts}</select>
+        </td>
+        <td>
+          <div class="table-actions">
+            <button class="btn-primary btn-sm" onclick="saveTaskRow('${escapeHtml(t.id)}')">Save</button>
+            <button class="btn-danger" onclick="deleteTaskRow('${escapeHtml(t.id)}')">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+window.saveTaskRow = async (taskId) => {
+  if (!state.activeProjectId) return;
+  const row = document.querySelector(`tr[data-task-id="${CSS.escape(taskId)}"]`);
+  if (!row) return;
+  const payload = {
+    title: row.querySelector(".task-title-inp").value.trim(),
+    phase: row.querySelector(".task-phase-inp").value.trim(),
+    description: row.querySelector(".task-desc-inp").value.trim(),
+    required_skills: row.querySelector(".task-skills-inp").value.trim(),
+    assigned_to: row.querySelector(".task-dev-sel").value,
+    start_date: row.querySelector(".task-start-inp").value,
+    due_date: row.querySelector(".task-due-inp").value,
+    estimated_hours: parseInt(row.querySelector(".task-hours-inp").value || "8", 10) || 8,
+    priority: row.querySelector(".task-prio-sel").value,
+    status: row.querySelector(".task-status-sel").value
+  };
+  try {
+    await api(`/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/tasks/${encodeURIComponent(taskId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    });
+    toast("Task updated.");
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
+
+window.deleteTaskRow = async (taskId) => {
+  if (!state.activeProjectId) return;
+  try {
+    await api(`/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/tasks/${encodeURIComponent(taskId)}`, {
+      method: "DELETE"
+    });
+    toast("Task deleted.");
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
+
+document.getElementById("btn-generate-tasks").addEventListener("click", async () => {
+  if (!state.activeProjectId) return toast("Open a project first.", "err");
+  const btn = document.getElementById("btn-generate-tasks");
+  const spin = document.getElementById("doc-tasks-spinner");
+  btn.disabled = true;
+  spin.classList.remove("hidden");
+  try {
+    const res = await api(`/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/tasks/generate`, {
+      method: "POST",
+      body: "{}"
+    });
+    toast(res.used_llm
+      ? `Generated ${(res.tasks || []).length} skill-matched tasks via ${res.model}!`
+      : `Generated ${(res.tasks || []).length} baseline timeline tasks.`);
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+    spin.classList.add("hidden");
+  }
+});
+
+document.getElementById("btn-toggle-add-task").addEventListener("click", () => {
+  document.getElementById("task-add-drawer").classList.toggle("hidden");
+});
+document.getElementById("btn-close-add-task").addEventListener("click", () => {
+  document.getElementById("task-add-drawer").classList.add("hidden");
+});
+
+document.getElementById("btn-create-task").addEventListener("click", async () => {
+  if (!state.activeProjectId) return toast("Open a project first.", "err");
+  const payload = {
+    title: document.getElementById("new-task-title").value.trim(),
+    assigned_to: document.getElementById("new-task-assignee").value,
+    start_date: document.getElementById("new-task-start").value,
+    due_date: document.getElementById("new-task-due").value,
+    required_skills: document.getElementById("new-task-skills").value.trim(),
+    priority: document.getElementById("new-task-priority").value.toUpperCase(),
+    estimated_hours: parseInt(document.getElementById("new-task-hours").value || "8", 10) || 8,
+    description: document.getElementById("new-task-desc").value.trim(),
+    status: "TODO"
+  };
+  if (!payload.title) return toast("Task title is required.", "err");
+  try {
+    await api(`/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/tasks`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    document.getElementById("new-task-title").value = "";
+    document.getElementById("new-task-skills").value = "";
+    document.getElementById("new-task-desc").value = "";
+    document.getElementById("task-add-drawer").classList.add("hidden");
+    toast("Task added.");
+    await loadDocProjects();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+// =========================================================================
+// TESTING HELPER AGENT (SWAGGER URL + INPUT/OUTPUT JSON CONTRACT)
+// =========================================================================
+document.getElementById("btn-toggle-new-test").addEventListener("click", () => {
+  switchSubtab("testing", "run");
+  document.getElementById("testing-setup-panel").classList.remove("hidden");
+  document.getElementById("test-swagger-url").focus();
+});
+document.getElementById("btn-close-new-test").addEventListener("click", () => {
+  document.getElementById("testing-setup-panel").classList.add("hidden");
+});
+document.getElementById("btn-close-case-detail").addEventListener("click", () => {
+  document.getElementById("test-case-detail-drawer").classList.add("hidden");
+});
+
+document.querySelectorAll("[data-test-cat]").forEach((chip) => {
+  chip.addEventListener("click", () => chip.classList.toggle("active"));
+});
+
+document.getElementById("test-io-doc-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  const statusEl = document.getElementById("test-doc-file-status");
+  if (!file) {
+    state.testDocFile = { filename: "", base64: "" };
+    statusEl.textContent = "No contract document uploaded yet.";
+    return;
+  }
+  try {
+    const b64 = await readFileAsBase64(file);
+    state.testDocFile = { filename: file.name, base64: b64 };
+    statusEl.textContent = `Loaded ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB) — click Inspect or Run.`;
+    if (file.name.toLowerCase().endsWith(".json")) {
+      const txt = await file.text();
+      try {
+        const parsed = JSON.parse(txt);
+        const inp = parsed.input ?? parsed.request ?? parsed.body ?? (Array.isArray(parsed.cases) ? parsed.cases[0]?.input : null);
+        const out = parsed.expected_output ?? parsed.output ?? parsed.response ?? (Array.isArray(parsed.cases) ? parsed.cases[0]?.expected_output : null);
+        if (inp !== undefined && inp !== null) document.getElementById("test-inline-input").value = JSON.stringify(inp, null, 2);
+        if (out !== undefined && out !== null) document.getElementById("test-inline-output").value = JSON.stringify(out, null, 2);
+      } catch { /* ignore invalid JSON */ }
+    }
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+document.getElementById("btn-test-load-demo").addEventListener("click", () => {
+  switchSubtab("testing", "run");
+  const demoSwagger = `${window.location.origin}/api/testing/demo/openapi.json`;
+  document.getElementById("test-swagger-url").value = demoSwagger;
+  document.getElementById("test-base-url").value = window.location.origin;
+  document.getElementById("test-inline-input").value = JSON.stringify({
+    customer_id: "cust_101",
+    amount: 149.5,
+    currency: "USD"
+  }, null, 2);
+  document.getElementById("test-inline-output").value = JSON.stringify({
+    ok: true,
+    order_id: "ord_demo_101",
+    status: "CREATED"
+  }, null, 2);
+  document.getElementById("testing-setup-panel").classList.remove("hidden");
+  toast("Loaded built-in Demo Orders API Swagger & Input/Output JSON contract.");
+});
+
+function getSelectedTestCategories() {
+  return Array.from(document.querySelectorAll("[data-test-cat].active")).map((c) => c.dataset.testCat);
+}
+
+function getSelectedEndpointIds() {
+  return Array.from(document.querySelectorAll(".test-ep-checkbox:checked")).map((cb) => cb.value);
+}
+
+function buildTestingPayload() {
+  return {
+    swagger_url: document.getElementById("test-swagger-url").value.trim(),
+    base_url: document.getElementById("test-base-url").value.trim(),
+    auth_header: document.getElementById("test-auth-header").value.trim(),
+    doc_filename: state.testDocFile.filename || "",
+    doc_base64: state.testDocFile.base64 || "",
+    inline_input_json: document.getElementById("test-inline-input").value.trim(),
+    inline_output_json: document.getElementById("test-inline-output").value.trim(),
+    selected_endpoint_ids: getSelectedEndpointIds(),
+    categories: getSelectedTestCategories(),
+    use_llm: document.getElementById("test-use-llm").checked
+  };
+}
+
+document.getElementById("btn-inspect-swagger").addEventListener("click", async () => {
+  const payload = buildTestingPayload();
+  if (!payload.swagger_url) return toast("Enter a Swagger / OpenAPI URL first.", "err");
+  const btn = document.getElementById("btn-inspect-swagger");
+  const spin = document.getElementById("testing-spinner");
+  btn.disabled = true;
+  spin.classList.remove("hidden");
+  try {
+    const res = await api("/api/testing/inspect", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    state.inspectedSpec = res.spec;
+    const card = document.getElementById("testing-inspect-card");
+    card.classList.remove("hidden");
+    document.getElementById("test-spec-title").textContent = `${res.spec.title} (v${res.spec.version})`;
+    document.getElementById("test-spec-meta").textContent = `Spec: ${res.spec.spec_url} | Base URL: ${res.spec.base_url} | Contract blocks: ${res.contract?.json_blocks_count || 0}`;
+    const eps = res.spec.endpoints || [];
+    document.getElementById("test-endpoints-count").textContent = `${eps.length} Endpoints`;
+    document.getElementById("test-endpoints-checklist").innerHTML = !eps.length
+      ? "<div class='empty-state'>No endpoints found in spec.</div>"
+      : eps.map((ep) => `
+        <label class="endpoint-check-item">
+          <input type="checkbox" class="test-ep-checkbox" value="${escapeHtml(ep.id)}" checked />
+          <span class="method-badge method-${escapeHtml(ep.method)}">${escapeHtml(ep.method)}</span>
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:600;color:var(--navy);word-break:break-all;"><code>${escapeHtml(ep.path)}</code></div>
+            <div class="list-item-meta">${escapeHtml(ep.summary || "")}</div>
+          </div>
+        </label>
+      `).join("");
+    if (res.contract?.sample_input_json && !document.getElementById("test-inline-input").value.trim()) {
+      document.getElementById("test-inline-input").value = res.contract.sample_input_json;
+    }
+    if (res.contract?.sample_output_json && !document.getElementById("test-inline-output").value.trim()) {
+      document.getElementById("test-inline-output").value = res.contract.sample_output_json;
+    }
+    toast(`Inspected ${eps.length} endpoints from ${res.spec.title}.`);
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+    spin.classList.add("hidden");
+  }
+});
+
+document.getElementById("btn-run-testing-agent").addEventListener("click", async () => {
+  const payload = buildTestingPayload();
+  if (!payload.swagger_url) return toast("Enter a Swagger / OpenAPI URL first.", "err");
+  const btn = document.getElementById("btn-run-testing-agent");
+  const spin = document.getElementById("testing-spinner");
+  btn.disabled = true;
+  spin.classList.remove("hidden");
+  try {
+    const res = await api("/api/testing/run", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    renderTestReport(res.run);
+    await loadTestingRuns();
+    toast(`Completed ${res.run.summary?.total || 0} API test cases (${res.run.summary?.pass_rate || 0}% passed).`);
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    btn.disabled = false;
+    spin.classList.add("hidden");
+  }
+});
+
+function renderTestReport(run) {
+  if (!run) return;
+  state.activeTestRun = run;
+  const s = run.summary || {};
+  const card = document.getElementById("testing-report-card");
+  card.classList.remove("hidden");
+  document.getElementById("test-case-detail-drawer").classList.add("hidden");
+
+  document.getElementById("test-report-title").textContent = `Report: ${run.api_title || "Swagger API"}`;
+  document.getElementById("test-report-meta").textContent = `Run ${run.id} | Base: ${run.base_url} | ${run.used_llm ? `LLM (${run.model || "gpt-4o"})` : "Deterministic Contract Engine"}`;
+
+  const stPill = document.getElementById("test-report-status");
+  stPill.textContent = run.status || "COMPLETED";
+  stPill.className = `pill ${run.status === "PASSED" ? "pill-ok" : "pill-warn"}`;
+
+  document.getElementById("test-dl-md").href = `/api/testing/runs/${encodeURIComponent(run.id)}/download?format=md`;
+  document.getElementById("test-dl-html").href = `/api/testing/runs/${encodeURIComponent(run.id)}/download?format=html`;
+  document.getElementById("test-dl-json").href = `/api/testing/runs/${encodeURIComponent(run.id)}/download?format=json`;
+
+  document.getElementById("test-kpi-total").textContent = String(s.total || 0);
+  document.getElementById("test-kpi-passed").textContent = String(s.passed || 0);
+  document.getElementById("test-kpi-warned").textContent = String(s.warned || 0);
+  document.getElementById("test-kpi-failed").textContent = String((s.failed || 0) + (s.errors || 0));
+  document.getElementById("test-kpi-rate").textContent = `${s.pass_rate ?? 0}% (${s.avg_latency_ms ?? 0}ms)`;
+
+  const results = run.results || [];
+  const tbody = document.getElementById("test-results-tbody");
+  tbody.innerHTML = !results.length
+    ? "<tr><td colspan='7' class='empty-state'>No test results recorded.</td></tr>"
+    : results.map((r, idx) => {
+      const vCls = r.verdict === "PASS" ? "pill-ok" : (r.verdict === "WARN" ? "pill-warn" : "pill-err");
+      return `
+        <tr>
+          <td><span class="pill ${vCls}">${escapeHtml(r.verdict)}</span></td>
+          <td><strong>${escapeHtml(r.name)}</strong><div class="list-item-meta">${escapeHtml(r.category)}</div></td>
+          <td><span class="method-badge method-${escapeHtml(r.method)}">${escapeHtml(r.method)}</span> <code>${escapeHtml(r.path)}</code></td>
+          <td><code>${escapeHtml(JSON.stringify(r.expected_status || []))}</code> / <strong>${escapeHtml(String(r.actual_status || "ERR"))}</strong></td>
+          <td>${escapeHtml(String(r.latency_ms ?? 0))} ms</td>
+          <td style="max-width:260px;">${escapeHtml((r.notes || []).join(" "))}</td>
+          <td><button class="btn-secondary btn-sm" onclick="inspectTestCaseDetail(${idx})">Details</button></td>
+        </tr>
+      `;
+    }).join("");
+
+  document.getElementById("test-report-rendered").innerHTML = renderMarkdownHtml(run.report_markdown || "");
+  card.scrollIntoView({ behavior: "smooth" });
+}
+
+window.inspectTestCaseDetail = (idx) => {
+  const r = (state.activeTestRun?.results || [])[idx];
+  if (!r) return;
+  const drawer = document.getElementById("test-case-detail-drawer");
+  drawer.classList.remove("hidden");
+  document.getElementById("test-detail-title").textContent = `${r.verdict}: ${r.name}`;
+  document.getElementById("test-detail-request").textContent = JSON.stringify({
+    method: r.method,
+    url: r.request_url,
+    body: r.body
+  }, null, 2);
+  document.getElementById("test-detail-expected").textContent = r.expected_output !== null && r.expected_output !== undefined
+    ? JSON.stringify(r.expected_output, null, 2)
+    : `Expected HTTP Status: ${JSON.stringify(r.expected_status || [])}`;
+  document.getElementById("test-detail-actual").textContent = typeof r.actual_response === "string"
+    ? r.actual_response
+    : JSON.stringify(r.actual_response, null, 2);
+  drawer.scrollIntoView({ behavior: "smooth" });
+};
+
+async function loadTestingRuns() {
+  const data = await api("/api/testing/runs");
+  state.testingRuns = data.runs || [];
+  renderTestingRunsTable();
+  updateOverviewBadges();
+}
+
+function renderTestingRunsTable() {
+  document.getElementById("test-runs-count-tag").textContent = String(state.testingRuns.length);
+  const tbody = document.getElementById("test-runs-tbody");
+  if (!state.testingRuns.length) {
+    tbody.innerHTML = "<tr><td colspan='7' class='empty-state'>No API test runs yet. Enter a Swagger URL and click <strong>Run Testing Helper Agent</strong> above.</td></tr>";
+    return;
+  }
+  tbody.innerHTML = state.testingRuns.map((run) => {
+    const s = run.summary || {};
+    const cls = run.status === "PASSED" ? "pill-ok" : "pill-warn";
+    return `
+      <tr>
+        <td style="max-width:260px;"><strong>${escapeHtml(run.api_title || "Swagger API")}</strong><div class="list-item-meta" style="word-break:break-all;"><code>${escapeHtml(run.swagger_url || "")}</code></div></td>
+        <td>${escapeHtml(String(run.endpoints_tested || 0))}</td>
+        <td>${escapeHtml(String(s.passed || 0))} / ${escapeHtml(String(s.total || 0))}</td>
+        <td><strong>${escapeHtml(String(s.pass_rate ?? 0))}%</strong></td>
+        <td><span class="pill ${cls}">${escapeHtml(run.status || "DONE")}</span></td>
+        <td style="white-space:nowrap;">${escapeHtml((run.created_at || "").replace("T", " "))}</td>
+        <td>
+          <div class="table-actions">
+            <button class="btn-secondary btn-sm" onclick="openSavedTestRun('${escapeHtml(run.id)}')">Report</button>
+            <button class="btn-danger" onclick="deleteSavedTestRun('${escapeHtml(run.id)}')">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+window.openSavedTestRun = (id) => {
+  const run = state.testingRuns.find((r) => r.id === id);
+  if (run) {
+    switchSubtab("testing", "run");
+    renderTestReport(run);
+  }
+};
+
+window.deleteSavedTestRun = async (id) => {
+  try {
+    await api(`/api/testing/runs/${encodeURIComponent(id)}`, { method: "DELETE" });
+    toast("Test run deleted.");
+    if (state.activeTestRun?.id === id) {
+      document.getElementById("testing-report-card").classList.add("hidden");
+      state.activeTestRun = null;
+    }
+    await loadTestingRuns();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+};
+
+document.getElementById("btn-refresh-tests").addEventListener("click", () => {
+  loadTestingRuns().then(() => toast("Test history refreshed.")).catch((e) => toast(e.message, "err"));
+});
+
 // Initial Boot
-Promise.all([loadOverview(), loadMasterData(), loadGithubStatus(), loadVms(), loadCicdRuns(), loadDocProjects()]).catch((err) => {
+Promise.all([loadOverview(), loadMasterData(), loadGithubStatus(), loadVms(), loadCicdRuns(), loadDocProjects(), loadTestingRuns()]).catch((err) => {
   toast(`Initialization error: ${err.message}`, "err");
 });

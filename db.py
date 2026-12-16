@@ -102,7 +102,46 @@ def init_db(force: bool = False) -> bool:
             tech_stack TEXT DEFAULT '',
             merged_context TEXT DEFAULT '',
             ai_suggestions JSONB DEFAULT '[]'::jsonb,
+            style_profile JSONB DEFAULT '{}'::jsonb,
+            scope_filename TEXT DEFAULT '',
+            scope_text TEXT DEFAULT '',
+            developers JSONB DEFAULT '[]'::jsonb,
+            tasks JSONB DEFAULT '[]'::jsonb,
             created_at TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+        );
+        ALTER TABLE doc_projects ADD COLUMN IF NOT EXISTS style_profile JSONB DEFAULT '{}'::jsonb;
+        ALTER TABLE doc_projects ADD COLUMN IF NOT EXISTS scope_filename TEXT DEFAULT '';
+        ALTER TABLE doc_projects ADD COLUMN IF NOT EXISTS scope_text TEXT DEFAULT '';
+        ALTER TABLE doc_projects ADD COLUMN IF NOT EXISTS developers JSONB DEFAULT '[]'::jsonb;
+        ALTER TABLE doc_projects ADD COLUMN IF NOT EXISTS tasks JSONB DEFAULT '[]'::jsonb;
+
+        CREATE TABLE IF NOT EXISTS doc_project_developers (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES doc_projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            role TEXT DEFAULT '',
+            skills TEXT DEFAULT '',
+            capacity TEXT DEFAULT '',
+            created_at TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS doc_project_tasks (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES doc_projects(id) ON DELETE CASCADE,
+            task_key TEXT DEFAULT '',
+            title TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            phase TEXT DEFAULT 'build',
+            week_number INTEGER DEFAULT 1,
+            start_date TEXT DEFAULT '',
+            due_date TEXT DEFAULT '',
+            assigned_to TEXT DEFAULT '',
+            assigned_role TEXT DEFAULT '',
+            required_skills TEXT DEFAULT '',
+            priority TEXT DEFAULT 'MEDIUM',
+            status TEXT DEFAULT 'TODO',
+            estimated_hours INTEGER DEFAULT 8,
             updated_at TEXT DEFAULT ''
         );
 
@@ -168,6 +207,32 @@ def init_db(force: bool = False) -> bool:
             last_good_tag TEXT DEFAULT '',
             data JSONB NOT NULL,
             updated_at TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS api_test_runs (
+            id TEXT PRIMARY KEY,
+            swagger_url TEXT DEFAULT '',
+            base_url TEXT DEFAULT '',
+            status TEXT DEFAULT 'COMPLETED',
+            data JSONB NOT NULL,
+            created_at TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS master_github_sources (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            full_name TEXT NOT NULL,
+            branch TEXT DEFAULT 'main',
+            manifest_path TEXT DEFAULT '',
+            data JSONB NOT NULL,
+            updated_at TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS master_agent_plans (
+            id TEXT PRIMARY KEY,
+            title TEXT DEFAULT '',
+            data JSONB NOT NULL,
+            created_at TEXT DEFAULT ''
         );
         """
         try:

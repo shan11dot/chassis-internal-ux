@@ -14,6 +14,7 @@ _ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(_ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(_ROOT_DIR))
 
+from docx_analyzer import analyze_reference_docx
 from docx_exporter import export_markdown_to_docx_bytes
 from llm_client import call_env_llm
 from prompt_library import DOC_TYPE_LABELS
@@ -23,11 +24,13 @@ from doc_store import (
     ensure_dirs,
     find_document,
     find_project,
+    get_project_style_profile,
     load_doc_state,
     new_id,
     now_iso,
     sanitize_slug,
     save_doc_state,
+    save_project_reference_template,
 )
 from timeline_advisor import compute_timeline_metrics
 
@@ -95,6 +98,7 @@ def _synthesize_markdown_document(
     week_number: int,
     source_tool: str,
     use_llm: bool = True,
+    style_profile: Optional[Dict[str, Any]] = None,
 ) -> tuple[str, str]:
     """Assemble standardized Architecture, Technical, or Weekly Report Markdown using `.env` LLM with fallback."""
     label = DOC_TYPE_LABELS.get(doc_type, "Project Document")
@@ -138,6 +142,19 @@ def _synthesize_markdown_document(
             ),
         }.get(doc_type, "Write clean structured Markdown documentation.")
 
+        sp = style_profile if isinstance(style_profile, dict) else {}
+        ref_style_block = ""
+        if sp:
+            ref_sections = ", ".join(sp.get("outline_sections") or [])
+            ref_guidelines = "\n".join(f"- {g}" for g in (sp.get("format_guidelines") or []))
+            ref_style_block = (
+                f"\nReference Template Format ({sp.get('source_filename', 'reference.docx')}):\n"
+                f"- Style Summary: {sp.get('style_summary', '')}\n"
+                f"- Tone: {sp.get('tone', '')}\n"
+                + (f"- Reference Headings: {ref_sections}\n" if ref_sections else "")
+                + (f"- Guidelines:\n{ref_guidelines}\n" if ref_guidelines else "")
+            )
+
         llm_prompt = f"""Format and synthesize a clean, production-grade **{label}** titled "{doc_title}".
 
 Project Metadata:
@@ -146,7 +163,7 @@ Project Metadata:
 - Repository: {project.get('repo_name') or 'Workspace'}
 - Timeline: Week {week_number} | Phase: {project.get('phase', 'kickoff')} | Dates: {project.get('start_date')} -> {project.get('target_end_date') or 'Ongoing'}
 - Tech Stack: {project.get('tech_stack') or 'See context'}
-
+{ref_style_block}
 Instructions:
 {section_guidance}
 - Output ONLY clean Markdown starting with `# {doc_title}` and a metadata summary table.
@@ -331,6 +348,7 @@ def generate_and_store_document(
 
         metrics = compute_timeline_metrics(project, state.get("documents", []))
         week_num = metrics["week_number"]
+        style_profile = get_project_style_profile(project)
 
         markdown, formatter_used = _synthesize_markdown_document(
             project=project,
@@ -340,6 +358,7 @@ def generate_and_store_document(
             week_number=week_num,
             source_tool=source_tool,
             use_llm=use_llm,
+            style_profile=style_profile,
         )
 
         doc_id = new_id("doc")
@@ -409,3 +428,24 @@ def delete_document(doc_id: str) -> bool:
         state["documents"] = [d for d in state["documents"] if d.get("id") != doc_id]
         save_doc_state(state)
         return True
+
+
+def upload_reference_docx(project_id: str, docx_bytes: bytes, filename: str = "reference.docx") -> Dict[str, Any]:
+    """Analyze an uploaded reference `.docx`, extract style JSON, and save both for the project."""
+    style_profile = analyze_reference_docx(docx_bytes, filename=filename)
+    return save_project_reference_template(
+        project_id=project_id,
+        docx_bytes=docx_bytes,
+        filename=filename,
+        style_profile=style_profile,
+    )
+
+
+def export_document_docx(doc_id: str) -> tuple[Dict[str, Any], bytes]:
+    """Export a stored document to `.docx` using the parent project's extracted `style_profile.json`."""
+    state = load_doc_state()
+    doc = get_document_by_id(doc_id)
+    project = find_project(state, doc.get("project_id", ""))
+    style_profile = get_project_style_profile(project) if project else {}
+    docx_bytes = export_markdown_to_docx_bytes(doc, doc.get("content", ""), style_profile=style_profile)
+    return doc, docx_bytes

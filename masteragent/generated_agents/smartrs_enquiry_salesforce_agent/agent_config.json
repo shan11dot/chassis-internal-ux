@@ -1,0 +1,15 @@
+{
+  "agent_name": "SmartRSEnquirySalesforceAgent",
+  "agent_slug": "smartrs_enquiry_salesforce_agent",
+  "domain": "general_automation",
+  "description": "Autonomous LangGraph agent generated for: Create the SmartRS Enquiry Capture to Salesforce Opportunity Phase 1 agent for RS Components & Controls (I) Ltd. Connect to the enquiry mailbox, classify incoming emails into 4 categories (1. Labelled and structured, 2. Unlabelled free text, 3. Description with image, 4. Details in an attachment; plus flag image-only emails to the Operations Console without guessing), extract line items (description, specification, quantity, unit of measure), determine Purpose of Procurement and Opportunity Type, send a pre-filled customer form for missing details, match customers in Salesforce by sender email and GST number (retrieving payer code/account history or creating contact/dummy account), and create Account, Contact, and Opportunity records.",
+  "user_request": "Create the SmartRS Enquiry Capture to Salesforce Opportunity Phase 1 agent for RS Components & Controls (I) Ltd. Connect to the enquiry mailbox, classify incoming emails into 4 categories (1. Labelled and structured, 2. Unlabelled free text, 3. Description with image, 4. Details in an attachment; plus flag image-only emails to the Operations Console without guessing), extract line items (description, specification, quantity, unit of measure), determine Purpose of Procurement and Opportunity Type, send a pre-filled customer form for missing details, match customers in Salesforce by sender email and GST number (retrieving payer code/account history or creating contact/dummy account), and create Account, Contact, and Opportunity records.",
+  "framework": "LangGraph",
+  "created_at": "2026-12-14T12:42:33.044145",
+  "categories": [],
+  "tools_used": [
+    "call_llm",
+    "text_summarizer"
+  ],
+  "entrypoint": "agent.py:run_agent"
+}
