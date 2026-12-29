@@ -96,6 +96,33 @@ def _detect_health_and_streaming(workspace_dir: Optional[Path]) -> Dict[str, Any
     return {"health_path": health_path, "websocket_sse": websocket_sse, "max_upload": max_upload}
 
 
+def _detect_container_port(workspace_dir: Optional[Path], default_port: int) -> int:
+    """Detect exposed port from Dockerfile EXPOSE or .env.example PORT before falling back."""
+    if not workspace_dir or not workspace_dir.exists():
+        return default_port
+    dockerfile = workspace_dir / "Dockerfile"
+    if dockerfile.exists():
+        try:
+            m = re.search(r"^\s*EXPOSE\s+(\d{2,5})", dockerfile.read_text(encoding="utf-8", errors="ignore"), re.MULTILINE)
+            if m:
+                port = int(m.group(1))
+                if 1 <= port <= 65535:
+                    return port
+        except Exception:
+            pass
+    env_ex = workspace_dir / ".env.example"
+    if env_ex.exists():
+        try:
+            m = re.search(r"^\s*(?:APP_PORT|PORT)\s*=\s*(\d{2,5})", env_ex.read_text(encoding="utf-8", errors="ignore"), re.MULTILINE)
+            if m:
+                port = int(m.group(1))
+                if 1 <= port <= 65535:
+                    return port
+        except Exception:
+            pass
+    return default_port
+
+
 def detect_repo_stack(workspace_dir: Optional[Path], runtime_override: str = "auto") -> Dict[str, Any]:
     """Phase A (Step 1): Inspect manifest files, entrypoints, ports, env vars, and health routes."""
     files: Set[str] = set()
@@ -161,6 +188,8 @@ def detect_repo_stack(workspace_dir: Optional[Path], runtime_override: str = "au
         start_cmd = '["nginx", "-g", "daemon off;"]'
         container_port = 80
         runtime_label = "Nginx Static"
+
+    container_port = _detect_container_port(workspace_dir, container_port)
 
     return {
         "stack": stack_type,

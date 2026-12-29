@@ -78,7 +78,15 @@ def generate_tasks_for_project(project_id: str) -> Dict[str, Any]:
     total_days = max(7, (end_dt - start_dt).days)
     total_weeks = max(1, min(24, (total_days + 6) // 7))
 
-    scope_excerpt = (project.get("scope_text") or "").strip()[-6000:]
+    raw_scope = (project.get("scope_text") or "").strip()
+    if len(raw_scope) > 6000:
+        scope_excerpt = (
+            raw_scope[:3500]
+            + "\n\n[...middle section omitted for token budget...]\n\n"
+            + raw_scope[-2500:]
+        )
+    else:
+        scope_excerpt = raw_scope
     context_excerpt = (project.get("merged_context") or "").strip()[-3000:]
     dev_summary = [
         {"name": d.get("name"), "role": d.get("role"), "skills": d.get("skills")}
