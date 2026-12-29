@@ -11,6 +11,72 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- SPLIT-SCREEN ENTERPRISE LOGIN PAGE -->
+  <div id="auth-gate" class="auth-split-gate" style="display:none;">
+    <div class="auth-left-panel">
+      <div class="auth-brand-row">
+        <span class="auth-logo-pill"><img src="/assets/algorizz-logo.png" alt="Algorizz" class="auth-logo" /></span>
+        <span class="auth-brand-divider"></span>
+        <span class="auth-brand-label">Chassis Internal</span>
+      </div>
+      <div class="auth-hero-copy">
+        <h1>Plan. Build. Test.<br /><span>Deploy.</span></h1>
+        <p>Algorizz's enterprise workspace for AI engineering, verification, and delivery.</p>
+        <ul class="auth-feature-list">
+          <li><span class="auth-feat-icon">&#9889;</span> Plan and manage projects</li>
+          <li><span class="auth-feat-icon">&lt;/&gt;</span> Build and test AI agents</li>
+          <li><span class="auth-feat-icon">&#10003;</span> Deploy with confidence</li>
+        </ul>
+      </div>
+      <div class="auth-stack-graphic" aria-hidden="true">
+        <div class="auth-stack-layer l3"></div>
+        <div class="auth-stack-layer l2"></div>
+        <div class="auth-stack-layer l1"><span>CHASSIS</span></div>
+      </div>
+    </div>
+
+    <div class="auth-right-panel">
+      <div class="auth-card">
+        <div class="auth-card-brand">
+          <img src="/assets/algorizz-logo.png" alt="Algorizz" style="height:26px;width:auto;" />
+          <span class="portal-divider"></span>
+          <span class="portal-name">Chassis Internal</span>
+        </div>
+        <h2 class="auth-card-title">Welcome Back</h2>
+        <p class="auth-card-sub">Sign in to continue to your workspace</p>
+
+        <div class="auth-mode-tabs">
+          <button type="button" class="auth-mode-btn active" data-auth-mode="signin">Sign In</button>
+          <button type="button" class="auth-mode-btn" data-auth-mode="signup">Sign Up</button>
+        </div>
+
+        <form id="auth-form" class="auth-form">
+          <div class="auth-field">
+            <label for="auth-email">Work Email</label>
+            <input id="auth-email" type="email" required placeholder="you@algorizz.com" />
+            <span id="auth-email-hint" class="auth-error-hint">Use your @algorizz.com email address.</span>
+          </div>
+          <div class="auth-field">
+            <label for="auth-password">Password</label>
+            <div class="auth-pw-wrap">
+              <input id="auth-password" type="password" required placeholder="Enter your password" />
+              <button type="button" id="btn-toggle-pw" class="auth-pw-toggle">Show</button>
+            </div>
+          </div>
+          <div class="auth-meta-row">
+            <label class="auth-remember"><input type="checkbox" id="auth-remember" checked /> Remember me</label>
+            <a href="#forgot" id="auth-forgot-link" class="auth-forgot">Forgot Password?</a>
+          </div>
+          <button type="submit" id="btn-auth-submit" class="auth-submit-btn">Sign In &rarr;</button>
+        </form>
+
+        <div class="auth-or-divider"><span>or</span></div>
+        <button type="button" id="btn-github-sso" class="auth-sso-btn">Continue with GitHub (Optional)</button>
+        <div class="auth-footer-trust">&#128274; Internal Workspace &bull; @algorizz.com</div>
+      </div>
+    </div>
+  </div>
+
   <div class="portal-root">
     <!-- TOP MASTHEAD HEADER -->
     <header class="portal-topbar">
@@ -46,6 +112,7 @@
       <div class="topbar-right" id="overview-badges">
         <span class="pill" id="badge-db">DB: Checking</span>
         <span class="pill" id="badge-github">GitHub SSH: Not Set</span>
+        <button class="btn-secondary btn-sm" id="btn-logout" type="button">Logout</button>
       </div>
     </header>
 
@@ -78,9 +145,28 @@
             </button>
           </div>
 
-          <!-- BUILD & TEST -->
+          <!-- 01 — PLAN & DOCUMENT -->
           <div class="sidebar-group">
-            <div class="sidebar-group-label">Build &amp; Test</div>
+            <div class="sidebar-group-label">01 &mdash; Plan &amp; Document</div>
+            <div class="sidebar-section">
+              <button class="nav-item" data-tab="docs" title="Projects &amp; Docs">
+                <span class="nav-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                  </svg>
+                </span>
+                <span class="nav-text">Projects &amp; Docs</span>
+                <span class="nav-count-badge" id="badge-docs">0</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 02 — BUILD & TEST -->
+          <div class="sidebar-group">
+            <div class="sidebar-group-label">02 &mdash; Build &amp; Test</div>
             <div class="sidebar-section">
               <button class="nav-item" data-tab="master" title="Agent Builder">
                 <span class="nav-icon">
@@ -107,28 +193,9 @@
             </div>
           </div>
 
-          <!-- PLAN & DOCUMENT -->
+          <!-- 03 — DEPLOY & INFRASTRUCTURE -->
           <div class="sidebar-group">
-            <div class="sidebar-group-label">Plan &amp; Document</div>
-            <div class="sidebar-section">
-              <button class="nav-item" data-tab="docs" title="Projects &amp; Docs">
-                <span class="nav-icon">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                    <line x1="16" y1="17" x2="8" y2="17"></line>
-                  </svg>
-                </span>
-                <span class="nav-text">Projects &amp; Docs</span>
-                <span class="nav-count-badge" id="badge-docs">0</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- DEPLOY & INFRA -->
-          <div class="sidebar-group">
-            <div class="sidebar-group-label">Deploy &amp; Infra</div>
+            <div class="sidebar-group-label">03 &mdash; Deploy &amp; Infra</div>
             <div class="sidebar-section">
               <button class="nav-item" data-tab="github" title="GitHub &amp; SSH">
                 <span class="nav-icon">
@@ -161,9 +228,21 @@
                   </svg>
                 </span>
                 <span class="nav-text">CI/CD Pipelines</span>
+                <span class="nav-count-badge" id="badge-cicd">0</span>
               </button>
             </div>
           </div>
+        </div>
+
+        <div class="sidebar-meter-card" id="sidebar-readiness-card">
+          <div class="sidebar-meter-head">
+            <span>Pipeline readiness</span>
+            <span class="sidebar-meter-val" id="sidebar-meter-val">0 / 3</span>
+          </div>
+          <div class="sidebar-meter-track">
+            <div class="sidebar-meter-fill" id="sidebar-meter-fill" style="width: 8%;"></div>
+          </div>
+          <p class="sidebar-meter-sub" id="sidebar-meter-sub">Plan · Build · Deploy</p>
         </div>
 
         <div class="sidebar-footer">
@@ -213,88 +292,64 @@
             </div>
           </div>
 
-          <!-- Unified 4-Card Workspace Hub -->
-          <div class="home-hub-grid">
-            <button class="home-hub-card" data-jump="master">
-              <div class="home-hub-top">
-                <div class="kpi-icon-box orange">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="11" width="18" height="10" rx="2"></rect>
-                    <circle cx="12" cy="5" r="2"></circle>
-                    <path d="M12 7v4"></path>
-                  </svg>
-                </div>
-                <span class="home-hub-metric" id="home-stat-agents">0</span>
-              </div>
-              <div>
-                <div class="home-hub-title">1. Agent Builder</div>
-                <div class="home-hub-desc">Synthesize and verify runnable LangGraph agents from natural language.</div>
-              </div>
-              <div class="home-hub-footer">
-                <span>Open Agent Builder</span>
-                <span>&rarr;</span>
-              </div>
+          <!-- 3-Stage Enterprise Delivery Workflow -->
+          <div class="workflow-strip">
+            <button type="button" class="workflow-step" data-jump="docs">
+              <span class="wf-num">01</span>
+              <span class="wf-body">
+                <strong>Plan &amp; Document</strong>
+                <span>Scope, tasks &amp; docs</span>
+              </span>
+              <span class="pill" id="wf-state-plan" style="font-size:10px;white-space:nowrap;">Not started</span>
+              <span class="wf-arrow">&rarr;</span>
             </button>
-
-            <button class="home-hub-card" data-jump="docs">
-              <div class="home-hub-top">
-                <div class="kpi-icon-box emerald">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                  </svg>
-                </div>
-                <span class="home-hub-metric" id="home-stat-docs">0 / 0</span>
-              </div>
-              <div>
-                <div class="home-hub-title">2. Projects &amp; Docs</div>
-                <div class="home-hub-desc">Upload scopes, assign engineers, generate task plans and project docs.</div>
-              </div>
-              <div class="home-hub-footer">
-                <span>Open Projects</span>
-                <span>&rarr;</span>
-              </div>
+            <button type="button" class="workflow-step" data-jump="master">
+              <span class="wf-num">02</span>
+              <span class="wf-body">
+                <strong>Build &amp; Test</strong>
+                <span>Agents &amp; API contracts</span>
+              </span>
+              <span class="pill" id="wf-state-build" style="font-size:10px;white-space:nowrap;">Not started</span>
+              <span class="wf-arrow">&rarr;</span>
             </button>
-
-            <button class="home-hub-card" data-jump="testing">
-              <div class="home-hub-top">
-                <div class="kpi-icon-box blue">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M9 3h6"></path>
-                    <path d="M10 3v6l-5.2 8.7A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-3.3L14 9V3"></path>
-                  </svg>
-                </div>
-                <span class="home-hub-metric" id="home-test-runs-count">0</span>
-              </div>
-              <div>
-                <div class="home-hub-title">3. API Testing</div>
-                <div class="home-hub-desc">Test Swagger URLs and Input/Output JSON contracts with AI use cases.</div>
-              </div>
-              <div class="home-hub-footer">
-                <span>Open API Testing</span>
-                <span>&rarr;</span>
-              </div>
-            </button>
-
-            <button class="home-hub-card" data-jump="cicd">
-              <div class="home-hub-top">
-                <div class="kpi-icon-box indigo">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                  </svg>
-                </div>
-                <span class="home-hub-metric"><span id="home-stat-repos">0</span> / <span id="home-stat-vms">0</span></span>
-              </div>
-              <div>
-                <div class="home-hub-title">4. DevOps &amp; Deploy</div>
-                <div class="home-hub-desc">Manage GitHub SSH repos, target VMs, and automated dev-branch CI/CD.</div>
-              </div>
-              <div class="home-hub-footer">
-                <span>Open Pipelines</span>
-                <span>&rarr;</span>
-              </div>
+            <button type="button" class="workflow-step" data-jump="cicd">
+              <span class="wf-num">03</span>
+              <span class="wf-body">
+                <strong>Deploy &amp; Infra</strong>
+                <span>GitHub, VMs &amp; CI/CD</span>
+              </span>
+              <span class="pill" id="wf-state-deploy" style="font-size:10px;white-space:nowrap;">Not started</span>
+              <span class="wf-arrow">&rarr;</span>
             </button>
           </div>
+
+          <!-- LoomOS-Style Needs Your Attention + Zero-Effort Quick Actions -->
+          <section class="attention-strip" id="home-attention-strip">
+            <div class="attention-left">
+              <span class="attention-badge">
+                <span class="attention-dot"></span>
+                Next Best Action
+              </span>
+              <span class="attention-text" id="home-attention-text">Checking workspace readiness...</span>
+            </div>
+            <div class="attention-actions" id="home-attention-actions">
+              <button type="button" class="btn-secondary btn-sm" id="btn-qa-demo-api">Run Demo API (5s)</button>
+              <button type="button" class="btn-primary btn-sm" id="btn-qa-new-project">+ New Project</button>
+            </div>
+          </section>
+
+          <!-- Zero-Effort Quick Actions Bar (Internal Delivery & SaaS Onboarding) -->
+          <div class="quick-actions-row">
+            <span class="qa-label">Quick Launch:</span>
+            <button type="button" class="qa-pill" id="qa-pill-project">+ New Project &amp; Scope</button>
+            <button type="button" class="qa-pill" id="qa-pill-agent">Plan AI Agent</button>
+            <button type="button" class="qa-pill" id="qa-pill-demo-api">5s Demo API Test</button>
+            <button type="button" class="qa-pill" id="qa-pill-cicd">CI/CD Dry-Run</button>
+            <span class="qa-spacer"></span>
+            <span class="qa-mode-pill" id="home-engine-pill">Engine: Checking...</span>
+          </div>
+
+          <!-- Unified Hub Cards removed per first-principles dashboard redesign -->
 
           <div class="blade-grid-2">
             <section class="blade">
@@ -344,7 +399,6 @@
               <p>Connect your GitHub Tools &amp; Agent repos, generate a reuse-first build plan for Claude/Antigravity, or scaffold starter agents.</p>
             </div>
             <div class="page-header-actions">
-              <button class="btn-secondary" id="btn-master-open-sources">GitHub Sources</button>
               <button class="btn-secondary" id="btn-refresh-master">Refresh</button>
               <button class="btn-primary" id="btn-toggle-new-agent">+ Plan New Agent</button>
             </div>
@@ -525,37 +579,52 @@
 
           <!-- Subtab 3: GitHub Repos (1 Tools Repo + N Pre-Built Agent Repos) -->
           <div class="subtab-panel" id="subpanel-master-sources">
+            <div class="attention-strip" style="margin-bottom:14px;">
+              <div class="attention-left">
+                <span class="attention-badge"><span class="attention-dot"></span>Reuse Existing</span>
+                <span class="attention-text">Already linked a repo in <strong>Projects &amp; Docs</strong> or <strong>GitHub &amp; SSH</strong>? Pick it below to skip re-typing.</span>
+              </div>
+              <div class="attention-actions" style="flex-wrap:nowrap;">
+                <select id="master-reuse-repo-select" style="padding:5px 9px;font-size:11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;min-width:190px;">
+                  <option value="">Pick linked repo...</option>
+                </select>
+                <button type="button" class="btn-secondary btn-sm" style="white-space:nowrap;" id="btn-reuse-to-tools">→ Tools</button>
+                <button type="button" class="btn-secondary btn-sm" style="white-space:nowrap;" id="btn-reuse-to-agent">→ Agent</button>
+              </div>
+            </div>
             <div class="blade-grid-2">
               <!-- Card 1: Tools Repo (1 primary repo) -->
               <section class="blade">
                 <div class="blade-header">
                   <div>
-                    <h2>Tools Repository (1 Repo)</h2>
-                    <span class="muted">Reads <code>tools.md</code> / <code>tools.json</code> instead of scanning all files</span>
+                    <h2>Shared Tools Repo <span class="muted" style="font-weight:400;font-size:12px;">(Optional)</span></h2>
+                    <span class="muted">Functions any agent can reuse (Gmail, Slack, PDF parser, etc.)</span>
                   </div>
                   <span class="pill" id="tools-repo-status-pill">Not Connected</span>
                 </div>
 
-                <label class="field-label" for="tools-repo-input">GitHub Tools Repo (<code>owner/repo</code> or URL)</label>
+                <label class="field-label" for="tools-repo-input">GitHub Repo (<code>owner/repo</code> or URL)</label>
                 <input id="tools-repo-input" type="text" list="connected-gh-repos-datalist" placeholder="algorizz/agent-tools" />
                 <datalist id="connected-gh-repos-datalist"></datalist>
 
-                <div class="form-grid">
-                  <div>
-                    <label class="field-label" for="tools-repo-branch">Branch</label>
-                    <input id="tools-repo-branch" type="text" value="main" placeholder="main" />
+                <details class="mt-8" style="border:1px solid #e1e7ef;border-radius:8px;padding:8px 12px;background:#f8fafc;">
+                  <summary style="cursor:pointer;font-size:11px;font-weight:600;color:#475569;">Advanced (branch, manifest file, or paste manually)</summary>
+                  <div class="form-grid mt-8">
+                    <div>
+                      <label class="field-label" for="tools-repo-branch">Branch</label>
+                      <input id="tools-repo-branch" type="text" value="main" placeholder="main" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="tools-repo-manifest">Manifest File (<code>.md</code> / <code>.json</code>)</label>
+                      <input id="tools-repo-manifest" type="text" value="tools.md" placeholder="tools.md or auto" />
+                    </div>
                   </div>
-                  <div>
-                    <label class="field-label" for="tools-repo-manifest">Manifest File (<code>.md</code> or <code>.json</code>)</label>
-                    <input id="tools-repo-manifest" type="text" value="tools.md" placeholder="tools.md or auto" />
-                  </div>
-                </div>
+                  <label class="field-label" for="tools-repo-manifest-content">Or Paste Manifest Directly (optional)</label>
+                  <textarea id="tools-repo-manifest-content" rows="3" placeholder="Leave blank to fetch from GitHub, or paste tools.md / tools.json..."></textarea>
+                </details>
 
-                <label class="field-label" for="tools-repo-manifest-content">Or Paste Manifest Content Directly (optional — overrides GitHub fetch)</label>
-                <textarea id="tools-repo-manifest-content" rows="3" placeholder="Leave blank to fetch directly from GitHub, or paste tools.md / tools.json content..."></textarea>
-
-                <div class="actions-row wrap">
-                  <button class="btn-primary btn-sm" id="btn-save-tools-repo">Connect &amp; Sync Tools Repo</button>
+                <div class="actions-row wrap mt-12">
+                  <button class="btn-primary btn-sm" id="btn-save-tools-repo">Connect Tools Repo</button>
                   <button class="btn-secondary btn-sm hidden" id="btn-resync-tools-repo">Re-Sync</button>
                 </div>
 
@@ -566,30 +635,32 @@
               <section class="blade">
                 <div class="blade-header">
                   <div>
-                    <h2>Add Pre-Built Agent Repo</h2>
-                    <span class="muted">Reads <code>agent.md</code> / <code>agent_config.json</code> (what it does &amp; tools used)</span>
+                    <h2>Existing Agent Repo <span class="muted" style="font-weight:400;font-size:12px;">(Optional)</span></h2>
+                    <span class="muted">Past agents you want new agents to learn from and reuse</span>
                   </div>
                 </div>
 
-                <label class="field-label" for="agent-repo-input">GitHub Agent Repo (<code>owner/repo</code> or URL)</label>
+                <label class="field-label" for="agent-repo-input">GitHub Repo (<code>owner/repo</code> or URL)</label>
                 <input id="agent-repo-input" type="text" list="connected-gh-repos-datalist" placeholder="algorizz/smartrs-enquiry-agent" />
 
-                <div class="form-grid">
-                  <div>
-                    <label class="field-label" for="agent-repo-branch">Branch</label>
-                    <input id="agent-repo-branch" type="text" value="main" placeholder="main" />
+                <details class="mt-8" style="border:1px solid #e1e7ef;border-radius:8px;padding:8px 12px;background:#f8fafc;">
+                  <summary style="cursor:pointer;font-size:11px;font-weight:600;color:#475569;">Advanced (branch, manifest file, or paste manually)</summary>
+                  <div class="form-grid mt-8">
+                    <div>
+                      <label class="field-label" for="agent-repo-branch">Branch</label>
+                      <input id="agent-repo-branch" type="text" value="main" placeholder="main" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="agent-repo-manifest">Manifest File (<code>.md</code> / <code>.json</code>)</label>
+                      <input id="agent-repo-manifest" type="text" value="agent.md" placeholder="agent.md or auto" />
+                    </div>
                   </div>
-                  <div>
-                    <label class="field-label" for="agent-repo-manifest">Manifest File (<code>.md</code> or <code>.json</code>)</label>
-                    <input id="agent-repo-manifest" type="text" value="agent.md" placeholder="agent.md or auto" />
-                  </div>
-                </div>
+                  <label class="field-label" for="agent-repo-manifest-content">Or Paste <code>agent.md</code> Directly (optional)</label>
+                  <textarea id="agent-repo-manifest-content" rows="3" placeholder="Leave blank to fetch from GitHub, or paste agent.md..."></textarea>
+                </details>
 
-                <label class="field-label" for="agent-repo-manifest-content">Or Paste <code>agent.md</code> / JSON Manifest Directly (optional)</label>
-                <textarea id="agent-repo-manifest-content" rows="3" placeholder="Leave blank to fetch from GitHub, or paste agent.md describing what the agent does &amp; tools it uses..."></textarea>
-
-                <div class="actions-row">
-                  <button class="btn-primary btn-sm" id="btn-add-agent-repo">+ Add &amp; Sync Agent Repo</button>
+                <div class="actions-row mt-12">
+                  <button class="btn-primary btn-sm" id="btn-add-agent-repo">+ Add Agent Repo</button>
                 </div>
               </section>
             </div>
@@ -622,7 +693,10 @@
           <div class="subtab-panel" id="subpanel-master-tools">
             <section class="blade">
               <div class="blade-header">
-                <h2>Tools Catalog (GitHub Tools Repo + Local Registry)</h2>
+                <div>
+                  <h2>Tools Catalog</h2>
+                  <span class="muted">Reusable capabilities your agents can call automatically — check where each tool is already used before building a new one.</span>
+                </div>
                 <span class="muted" id="tools-catalog-source-note">Source: local tools.json</span>
               </div>
               <div class="table-wrap">
@@ -630,13 +704,14 @@
                   <thead>
                     <tr>
                       <th>Tool Name</th>
-                      <th>Source</th>
+                      <th>Used By (Agents &amp; Projects)</th>
                       <th>Category</th>
-                      <th>Description</th>
+                      <th>Source</th>
+                      <th>What It Does</th>
                     </tr>
                   </thead>
                   <tbody id="tools-registry-tbody">
-                    <tr><td colspan="4" class="empty-state">Loading tools...</td></tr>
+                    <tr><td colspan="5" class="empty-state">Loading tools...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -655,6 +730,7 @@
             </div>
             <div class="page-header-actions">
               <button class="btn-secondary" id="btn-test-load-demo">Load Demo Swagger</button>
+              <button class="btn-secondary" id="btn-test-to-cicd">Deploy via CI/CD &rarr;</button>
               <button class="btn-secondary" id="btn-refresh-tests">Refresh</button>
               <button class="btn-primary" id="btn-toggle-new-test">+ New Test Run</button>
             </div>
@@ -690,6 +766,14 @@
                 <div>
                   <label class="field-label" for="test-auth-header">Authorization Header (optional)</label>
                   <input id="test-auth-header" type="password" placeholder="Bearer eyJ... or X-API-Key: secret" />
+                  <div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap;">
+                    <select id="test-auth-profile-select" style="flex:1;min-width:130px;padding:4px 8px;font-size:11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
+                      <option value="">Saved auth profiles...</option>
+                    </select>
+                    <input id="test-auth-profile-name" type="text" placeholder="Profile name" style="width:110px;padding:4px 7px;font-size:11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;" />
+                    <button type="button" class="btn-ghost btn-sm" id="btn-save-auth-profile" title="Save current header for reuse">Save</button>
+                    <button type="button" class="btn-ghost btn-sm" id="btn-del-auth-profile" title="Delete selected profile">Del</button>
+                  </div>
                 </div>
                 <div class="file-drop-box" style="margin-top:8px;">
                   <label class="field-label" style="margin-top:0" for="test-io-doc-file">Input / Output JSON Contract (<code>.json</code>, <code>.md</code>, <code>.txt</code>, <code>.pdf</code>, <code>.docx</code>)</label>
@@ -874,6 +958,16 @@
               <h2 id="doc-form-title">Create New Project</h2>
               <button class="btn-ghost btn-sm" id="btn-close-new-proj">Cancel</button>
             </div>
+            <div class="attention-strip" style="margin-bottom:14px;background:#f8fafc;">
+              <div class="attention-left">
+                <span class="attention-badge"><span class="attention-dot"></span>Auto-Fill</span>
+                <span class="attention-text"><strong>Start from a document</strong> — upload a Scope Doc or Meeting Transcript to auto-fill fields below. <span id="doc-quick-upload-status" class="muted"></span></span>
+              </div>
+              <div class="attention-actions">
+                <button type="button" class="btn-primary btn-sm" id="btn-doc-top-scope">Upload Scope (.pdf/.docx)</button>
+                <button type="button" class="btn-secondary btn-sm" id="btn-doc-top-transcript">Upload Meeting Transcript</button>
+              </div>
+            </div>
             <input type="hidden" id="doc-edit-id" value="" />
             <div class="form-grid">
               <div>
@@ -910,8 +1004,12 @@
             <label class="field-label" for="doc-proj-desc">Project Description</label>
             <textarea id="doc-proj-desc" rows="2" placeholder="Brief summary of goals and deliverables..."></textarea>
 
-            <label class="field-label" for="doc-proj-init-ctx">Initial Context (optional)</label>
-            <textarea id="doc-proj-init-ctx" rows="2" placeholder="Paste architecture notes or proposal highlights..."></textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <label class="field-label" style="margin:0;" for="doc-proj-init-ctx">Initial Context / Meeting Notes (optional)</label>
+              <input id="doc-transcript-file" type="file" accept=".txt,.md,.vtt,.srt" class="hidden" />
+              <button type="button" class="btn-ghost btn-sm" id="btn-doc-autofill-notes" title="Auto-fill Name, Stack &amp; Description from pasted notes">Auto-Fill from Notes</button>
+            </div>
+            <textarea id="doc-proj-init-ctx" rows="3" placeholder="Paste meeting transcript, call notes, architecture notes, or proposal highlights..."></textarea>
 
             <div class="form-grid mt-8">
               <div class="file-drop-box">
@@ -980,6 +1078,7 @@
                   <span>Docs</span>
                   <strong id="ws-mini-doc-count">0</strong>
                 </div>
+                <button class="btn-secondary btn-sm" id="btn-ws-send-to-agent" title="Send project scope and stack directly to Agent Builder">Send to Agent Builder &rarr;</button>
                 <button class="btn-secondary btn-sm" id="btn-ws-edit-proj">Edit Timeline</button>
               </div>
             </div>
@@ -1059,7 +1158,11 @@
                     <h2>Team &amp; Developer Skills</h2>
                     <span class="muted" id="ws-dev-count-tag">0 Developers</span>
                   </div>
-                  <button class="btn-secondary btn-sm" id="btn-toggle-add-dev">+ Add Developer</button>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <button type="button" class="btn-ghost btn-sm" id="btn-roster-save" title="Save this project's team to your reusable workspace roster">Save to Roster</button>
+                    <button type="button" class="btn-secondary btn-sm" id="btn-roster-import" title="Import saved engineers without re-typing">Import Roster (<span id="roster-count-tag">0</span>)</button>
+                    <button class="btn-secondary btn-sm" id="btn-toggle-add-dev">+ Add Developer</button>
+                  </div>
                 </div>
 
                 <div id="dev-add-drawer" class="detail-box hidden mt-8">
@@ -1083,7 +1186,7 @@
                     </div>
                   </div>
                   <div class="actions-row compact mt-8">
-                    <button class="btn-primary btn-sm" id="btn-save-developer">+ Add Developer</button>
+                    <button class="btn-primary btn-sm" id="btn-save-developer">Save Developer</button>
                     <button class="btn-ghost btn-sm hidden" id="btn-cancel-edit-dev">Cancel Edit</button>
                     <button class="btn-ghost btn-sm" id="btn-close-add-dev">Hide</button>
                   </div>
@@ -1556,7 +1659,12 @@
             <section class="blade" id="cicd-create-panel">
               <div class="blade-header">
                 <h2>Configure Dev-Branch CI/CD Agent</h2>
-                <button class="btn-ghost btn-sm" id="btn-close-new-cicd">Hide</button>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:nowrap;">
+                  <select id="cicd-quickfill-project" style="width:185px;max-width:185px;overflow:hidden;padding:4px 8px;font-size:11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;text-overflow:ellipsis;white-space:nowrap;">
+                    <option value="">Quick fill from Project...</option>
+                  </select>
+                  <button class="btn-ghost btn-sm" style="white-space:nowrap;" id="btn-close-new-cicd">Hide</button>
+                </div>
               </div>
 
               <div class="form-grid">
@@ -1565,6 +1673,7 @@
                   <select id="cicd-repo">
                     <option value="">-- Select a connected repository --</option>
                   </select>
+                  <button type="button" class="btn-secondary btn-sm hidden" id="btn-cicd-connect-proj-repo" style="margin-top:6px;">+ Connect Project Repo</button>
                 </div>
                 <div>
                   <label class="field-label" for="cicd-vm">Target VM Connection</label>
@@ -1580,26 +1689,32 @@
                   <label class="field-label" for="cicd-hostname">Public Dev Hostname (URL)</label>
                   <input id="cicd-hostname" type="text" placeholder="e.g. dev.talk-api.algorizz.com" />
                 </div>
-                <div>
-                  <label class="field-label" for="cicd-port">Host Port (auto-allocated if blank)</label>
-                  <input id="cicd-port" type="number" placeholder="5060" />
-                </div>
-                <div>
-                  <label class="field-label" for="cicd-health-path">Health Endpoint</label>
-                  <input id="cicd-health-path" type="text" value="/health" placeholder="/health" />
-                </div>
-                <div>
-                  <label class="field-label" for="cicd-acr-repo">ACR Repository Name</label>
-                  <input id="cicd-acr-repo" type="text" placeholder="auto from repo slug" />
-                </div>
-                <div>
-                  <label class="field-label" for="cicd-runner">Runner Label &amp; GH Environment</label>
-                  <div class="form-inline">
-                    <input id="cicd-runner" type="text" value="algorizz-self-hosted-runner" />
-                    <input id="cicd-gh-env" type="text" value="development" class="input-xs" />
+              </div>
+
+              <details class="mt-12" style="border:1px solid #e1e7ef;border-radius:8px;padding:10px 14px;background:#f8fafc;">
+                <summary style="cursor:pointer;font-size:12px;font-weight:600;color:#102746;">Advanced configuration (auto-detected if blank)</summary>
+                <div class="form-grid mt-8">
+                  <div>
+                    <label class="field-label" for="cicd-port">Host Port (auto-allocated if blank)</label>
+                    <input id="cicd-port" type="number" placeholder="5060" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="cicd-health-path">Health Endpoint</label>
+                    <input id="cicd-health-path" type="text" value="/health" placeholder="/health" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="cicd-acr-repo">ACR Repository Name</label>
+                    <input id="cicd-acr-repo" type="text" placeholder="auto from repo slug" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="cicd-runner">Runner Label &amp; GH Environment</label>
+                    <div class="form-inline">
+                      <input id="cicd-runner" type="text" value="algorizz-self-hosted-runner" />
+                      <input id="cicd-gh-env" type="text" value="development" class="input-xs" />
+                    </div>
                   </div>
                 </div>
-              </div>
+              </details>
 
               <label class="field-label">Execution Mode</label>
               <div class="radio-row">
@@ -1624,6 +1739,14 @@
                   <input type="checkbox" id="cicd-create-dev" />
                   <span>Create <code>dev</code> branch automatically if missing on remote</span>
                 </label>
+              </div>
+
+              <!-- 3-Check Deployment Preflight Bar -->
+              <div class="preflight-bar mt-12" id="cicd-preflight-bar">
+                <span class="preflight-title">Preflight:</span>
+                <span class="preflight-item" id="pf-repo">&#9675; Repo</span>
+                <span class="preflight-item" id="pf-vm">&#9675; Target VM</span>
+                <span class="preflight-item ok" id="pf-mode">&#10003; Safe Dry-Run</span>
               </div>
 
               <div class="actions-row mt-12">

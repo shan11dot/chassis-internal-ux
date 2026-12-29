@@ -165,15 +165,28 @@ function renderMarkdownHtml(md) {
 // =========================================================================
 // PORTAL NAVIGATION, SIDEBAR & GLOBAL SEARCH
 // =========================================================================
-function switchTab(tab) {
+function switchTab(tab, updateHash = true) {
+  const validTab = TAB_TITLES[tab] ? tab : "home";
   document.querySelectorAll(".nav-item").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === tab);
+    b.classList.toggle("active", b.dataset.tab === validTab);
   });
   document.querySelectorAll(".tab-panel").forEach((p) => {
-    p.classList.toggle("active", p.id === `tab-${tab}`);
+    p.classList.toggle("active", p.id === `tab-${validTab}`);
   });
-  document.getElementById("active-blade-title").textContent = TAB_TITLES[tab] || "Portal";
+  document.getElementById("active-blade-title").textContent = TAB_TITLES[validTab] || "Portal";
+  if (updateHash && window.location.hash !== `#${validTab}`) {
+    history.replaceState(null, "", `#${validTab}`);
+  }
 }
+
+window.addEventListener("hashchange", () => {
+  const h = window.location.hash.replace(/^#/, "");
+  if (h && TAB_TITLES[h]) switchTab(h, false);
+});
+window.addEventListener("DOMContentLoaded", () => {
+  const h = window.location.hash.replace(/^#/, "");
+  if (h && TAB_TITLES[h]) switchTab(h, false);
+});
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -362,7 +375,8 @@ function updateOverviewBadges() {
   setTxt("badge-agents", state.agents.length);
   setTxt("badge-repos", state.repos.length);
   setTxt("badge-vms", state.vms.length);
-  setTxt("badge-docs", state.totalDocsCount);
+  setTxt("badge-cicd", (state.cicdRuns || []).length);
+  setTxt("badge-docs", state.docProjects.length);
   setTxt("badge-tests", state.testingRuns.length);
   setTxt(
     "sidebar-total-count",
@@ -384,13 +398,16 @@ function updateOverviewBadges() {
 }
 
 function renderHomeOverview() {
-  document.getElementById("home-stat-agents").textContent = String(state.agents.length);
-  document.getElementById("home-stat-repos").textContent = String(state.repos.length);
-  document.getElementById("home-stat-vms").textContent = String(state.vms.length);
-  document.getElementById("home-stat-docs").textContent = `${state.docProjects.length} / ${state.totalDocsCount}`;
-  document.getElementById("home-tools-count").textContent = String(state.tools.length);
-  const homeTestEl = document.getElementById("home-test-runs-count");
-  if (homeTestEl) homeTestEl.textContent = String(state.testingRuns.length);
+  const setIf = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setIf("home-stat-agents", String(state.agents.length));
+  setIf("home-stat-repos", String(state.repos.length));
+  setIf("home-stat-vms", String(state.vms.length));
+  setIf("home-stat-docs", `${state.docProjects.length} / ${state.totalDocsCount}`);
+  setIf("home-tools-count", String(state.tools.length));
+  setIf("home-test-runs-count", String(state.testingRuns.length));
 
   const gh = state.github || {};
   document.getElementById("home-gh-status").textContent = gh.ssh_verified
@@ -505,22 +522,65 @@ function renderTools() {
   if (noteEl) {
     noteEl.textContent = state.toolsRepo
       ? `GitHub: ${state.toolsRepo.full_name} (${state.toolsRepo.manifest_path}) + local tools.json`
-      : "Source: local tools.json (connect a GitHub Tools Repo under GitHub Repos)";
+      : `${combined.length} available`;
   }
+
+  // Compute real usage from generated agents, saved build plans & projects
+  const usageMap = new Map();
+  const addUsage = (toolName, label) => {
+    const k = String(toolName || "").toLowerCase();
+    if (!k) return;
+    if (!usageMap.has(k)) usageMap.set(k, new Set());
+    usageMap.get(k).add(label);
+  };
+  (state.agents || []).forEach((ag) => {
+    (ag.tools_used || []).forEach((tn) => addUsage(tn, ag.agent_name || ag.slug));
+  });
+  (state.masterPlans || []).forEach((pl) => {
+    (pl.tools_to_reuse || []).forEach((tr) => addUsage(tr.name || tr, `${pl.title || "Plan"} (plan)`));
+  });
+  // Match tools against project stack/description keywords too
+  const TOOL_KEYWORDS = {
+    gmail_fetch_emails: ["gmail", "email", "inbox", "mail"],
+    gmail_send_reply: ["gmail", "email", "reply", "mail"],
+    email_classifier: ["gmail", "email", "classif", "triage"],
+    call_llm: ["llm", "gpt", "ai", "langgraph", "openai", "extract"],
+    text_summarizer: ["summar", "transcript", "notes", "digest"],
+    github_cicd_setup: ["cicd", "ci/cd", "deploy", "docker", "github"]
+  };
+  (state.docProjects || []).forEach((pr) => {
+    const hay = `${pr.name || ""} ${pr.description || ""} ${pr.tech_stack || ""} ${pr.merged_context || ""}`.toLowerCase();
+    combined.forEach((t) => {
+      const tn = String(t.name || "").toLowerCase();
+      const kws = TOOL_KEYWORDS[tn] || [tn.replace(/_/g, " ")];
+      if (kws.some((kw) => hay.includes(kw))) {
+        addUsage(tn, `Project: ${pr.name}`);
+      }
+    });
+  });
 
   const tbody = document.getElementById("tools-registry-tbody");
   if (!combined.length) {
-    tbody.innerHTML = "<tr><td colspan='4' class='empty-state'>No tools registered yet.</td></tr>";
+    tbody.innerHTML = "<tr><td colspan='5' class='empty-state'>No tools registered yet.</td></tr>";
     return;
   }
-  tbody.innerHTML = combined.map((t) => `
+  tbody.innerHTML = combined.map((t) => {
+    const usedBy = Array.from(usageMap.get(String(t.name || "").toLowerCase()) || []).sort((a, b) =>
+      a.startsWith("Project:") === b.startsWith("Project:") ? 0 : a.startsWith("Project:") ? -1 : 1
+    );
+    const usageHtml = usedBy.length
+      ? usedBy.slice(0, 4).map((u) => `<span class="pill" style="margin:1px 3px 1px 0;font-size:10px;white-space:nowrap;">${escapeHtml(u)}</span>`).join("") +
+        (usedBy.length > 4 ? `<span class="muted" title="${escapeHtml(usedBy.slice(4).join(", "))}" style="font-size:10px;cursor:help;">+${usedBy.length - 4}</span>` : "")
+      : `<span class="muted" style="font-size:11px;">Not used yet</span>`;
+    return `
     <tr>
-      <td><strong>${escapeHtml(t.display_name || t.name)}</strong><div class="list-item-meta"><code>${escapeHtml(t.name)}</code></div></td>
-      <td><code>${escapeHtml(t._sourceLabel)}</code></td>
-      <td><span class="pill">${escapeHtml(t.category || "tool")}</span></td>
+      <td style="white-space:nowrap;"><strong>${escapeHtml(t.display_name || t.name)}</strong><div class="list-item-meta"><code style="white-space:nowrap;">${escapeHtml(t.name)}</code></div></td>
+      <td>${usageHtml}</td>
+      <td style="white-space:nowrap;"><span class="pill">${escapeHtml(t.category || "tool")}</span></td>
+      <td style="white-space:nowrap;"><code style="white-space:nowrap;">${escapeHtml(t._sourceLabel)}</code></td>
       <td>${escapeHtml(t.description || "-")}</td>
-    </tr>
-  `).join("");
+    </tr>`;
+  }).join("");
 }
 
 function renderGithubCatalog() {
@@ -1598,6 +1658,7 @@ async function loadDocProjects() {
   state.totalDocsCount = state.docProjects.reduce((acc, p) => acc + (p.advisor?.metrics?.docs_count || 0), 0);
   renderDocProjectsTable();
   updateOverviewBadges();
+  window.refreshAutomationContext?.();
 
   if (state.activeProjectId) {
     const exists = state.docProjects.some((p) => p.id === state.activeProjectId);
@@ -1610,7 +1671,7 @@ function renderDocProjectsTable() {
   document.getElementById("doc-projects-count-tag").textContent = `${state.docProjects.length} Projects`;
   const tbody = document.getElementById("doc-projects-tbody");
   if (!state.docProjects.length) {
-    tbody.innerHTML = "<tr><td colspan='7' class='empty-state'>No projects created yet. Click <strong>+ New Project</strong> on the top left.</td></tr>";
+    tbody.innerHTML = "<tr><td colspan='7' class='empty-state'>No projects created yet. Click <strong>+ New Project</strong> on the top right.</td></tr>";
     return;
   }
 
@@ -1692,7 +1753,8 @@ window.openProjectWorkspace = async (projectId) => {
 
   document.getElementById("ws-proj-title").textContent = proj.name;
   document.getElementById("ws-proj-meta").textContent = `${proj.repo_name || "Workspace"} | Stack: ${proj.tech_stack || "Not set"} | Start: ${proj.start_date || "-"}`;
-  document.getElementById("doc-ctx-count").textContent = `${(proj.context_entries || []).length} snapshots`;
+  const snapCount = (proj.context_entries || []).length;
+  document.getElementById("doc-ctx-count").textContent = `${snapCount} ${snapCount === 1 ? "snapshot" : "snapshots"}`;
   document.getElementById("doc-stored-context").textContent = proj.merged_context || "No context saved yet. Copy a prompt below into Antigravity or Claude and paste the output back.";
   document.getElementById("ws-scope-name").textContent = proj.scope_filename || "None uploaded";
   const scopeTxt = proj.scope_text || "";
@@ -2144,8 +2206,9 @@ document.getElementById("btn-save-developer").addEventListener("click", async ()
       ? `/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/developers/${encodeURIComponent(devId)}`
       : `/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/developers`;
     await api(url, { method: devId ? "PUT" : "POST", body: JSON.stringify(payload) });
-    toast(devId ? "Developer updated." : "Developer added.");
+    toast(devId ? "Developer updated." : "Developer saved.");
     resetDeveloperForm();
+    document.getElementById("dev-add-drawer")?.classList.add("hidden");
     await loadDocProjects();
   } catch (err) {
     toast(err.message, "err");
@@ -2619,3 +2682,590 @@ document.getElementById("btn-refresh-tests").addEventListener("click", () => {
 Promise.all([loadOverview(), loadMasterData(), loadGithubStatus(), loadVms(), loadCicdRuns(), loadDocProjects(), loadTestingRuns()]).catch((err) => {
   toast(`Initialization error: ${err.message}`, "err");
 });
+
+
+// =========================================================================
+// SPLIT-SCREEN LOGIN / SIGNUP / OPTIONAL GITHUB SSO / LOGOUT
+// =========================================================================
+(function initAuthFlow() {
+  const gate = document.getElementById("auth-gate");
+  const root = document.querySelector(".portal-root");
+  if (!gate || !root) return;
+
+  const renderAuth = () => {
+    const user = localStorage.getItem("chassis_internal_user");
+    if (user) {
+      gate.style.display = "none";
+      root.style.display = "";
+    } else {
+      gate.style.display = "grid";
+      root.style.display = "none";
+    }
+  };
+
+  let mode = "signin";
+  document.querySelectorAll(".auth-mode-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      mode = b.dataset.authMode;
+      document.querySelectorAll(".auth-mode-btn").forEach((x) => x.classList.toggle("active", x === b));
+      document.getElementById("btn-auth-submit").innerHTML = mode === "signup" ? "Create Account &rarr;" : "Sign In &rarr;";
+    });
+  });
+
+  document.getElementById("btn-toggle-pw")?.addEventListener("click", (e) => {
+    const pw = document.getElementById("auth-password");
+    if (!pw) return;
+    pw.type = pw.type === "password" ? "text" : "password";
+    e.target.textContent = pw.type === "password" ? "Show" : "Hide";
+  });
+
+  document.getElementById("auth-forgot-link")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    toast("Please contact your Algorizz workspace admin to reset your password.");
+  });
+
+  document.getElementById("auth-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const email = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
+    const hint = document.getElementById("auth-email-hint");
+    if (!email.endsWith("@algorizz.com")) {
+      if (hint) hint.style.display = "block";
+      return;
+    }
+    if (hint) hint.style.display = "none";
+    localStorage.setItem("chassis_internal_user", email);
+    renderAuth();
+    toast(`Signed in as ${email}`);
+  });
+
+  document.getElementById("btn-github-sso")?.addEventListener("click", () => {
+    localStorage.setItem("chassis_internal_user", "github-sso@algorizz.com");
+    renderAuth();
+    toast("Signed in with GitHub SSO (Optional).");
+  });
+
+  document.getElementById("btn-logout")?.addEventListener("click", () => {
+    localStorage.removeItem("chassis_internal_user");
+    renderAuth();
+    toast("Signed out.");
+  });
+
+  renderAuth();
+})();
+
+// =========================================================================
+// Phase 1 Automation: Stage-to-Stage Handoffs & Saved API Auth Profiles
+// =========================================================================
+(function initAutomationHelpers() {
+  const AUTH_PROFILES_KEY = "chassis_saved_auth_profiles";
+
+  function loadAuthProfiles() {
+    try {
+      const raw = localStorage.getItem(AUTH_PROFILES_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveAuthProfiles(list) {
+    localStorage.setItem(AUTH_PROFILES_KEY, JSON.stringify(list));
+  }
+
+  function renderAuthProfiles() {
+    const sel = document.getElementById("test-auth-profile-select");
+    if (!sel) return;
+    const profiles = loadAuthProfiles();
+    sel.innerHTML = `<option value="">Saved auth profiles (${profiles.length})...</option>` +
+      profiles.map((p, i) => `<option value="${i}">${escapeHtml(p.name)}</option>`).join("");
+  }
+
+  document.getElementById("test-auth-profile-select")?.addEventListener("change", (e) => {
+    const idx = e.target.value;
+    if (idx === "") return;
+    const profiles = loadAuthProfiles();
+    const item = profiles[Number(idx)];
+    const input = document.getElementById("test-auth-header");
+    if (item && input) {
+      input.value = item.value;
+      toast(`Applied auth profile "${item.name}".`);
+    }
+  });
+
+  document.getElementById("btn-save-auth-profile")?.addEventListener("click", () => {
+    const input = document.getElementById("test-auth-header");
+    const nameInput = document.getElementById("test-auth-profile-name");
+    const value = (input?.value || "").trim();
+    if (!value) {
+      toast("Enter an Authorization header first.", "err");
+      return;
+    }
+    const profiles = loadAuthProfiles();
+    const rawName = (nameInput?.value || "").trim();
+    const profileName = rawName || `Profile ${profiles.length + 1}`;
+    const filtered = profiles.filter((p) => p.name !== profileName);
+    filtered.push({ name: profileName, value });
+    saveAuthProfiles(filtered);
+    renderAuthProfiles();
+    const sel = document.getElementById("test-auth-profile-select");
+    if (sel) sel.value = String(filtered.length - 1);
+    if (nameInput) nameInput.value = "";
+    toast(`Saved and selected "${profileName}".`);
+  });
+
+  document.getElementById("btn-del-auth-profile")?.addEventListener("click", () => {
+    const sel = document.getElementById("test-auth-profile-select");
+    if (!sel || sel.value === "") {
+      toast("Select a saved profile to delete.", "err");
+      return;
+    }
+    const profiles = loadAuthProfiles();
+    const removed = profiles.splice(Number(sel.value), 1)[0];
+    saveAuthProfiles(profiles);
+    renderAuthProfiles();
+    if (removed) toast(`Deleted auth profile "${removed.name}".`);
+  });
+
+  // Handoff: Projects & Docs -> Agent Builder
+  document.getElementById("btn-ws-send-to-agent")?.addEventListener("click", () => {
+    const proj = (state.docProjects || []).find((p) => p.id === state.activeProjectId);
+    if (!proj) {
+      toast("Open a project first.", "err");
+      return;
+    }
+    const scopeHint = (proj.scope_text || proj.merged_context || "").trim().slice(0, 1200);
+    const lines = [
+      `${proj.name}: ${proj.description || "Autonomous AI agent"}`,
+      proj.tech_stack ? `Tech Stack: ${proj.tech_stack}` : "",
+      scopeHint && scopeHint !== proj.description ? `\nScope Notes:\n${scopeHint}` : ""
+    ].filter(Boolean);
+    const promptEl = document.getElementById("master-prompt");
+    if (promptEl) promptEl.value = lines.join("\n");
+    if (typeof switchTab === "function") switchTab("master");
+    document.querySelector('[data-subtab="master:create"]')?.click();
+    toast(`Sent "${proj.name}" scope to Agent Builder.`);
+  });
+
+  // Handoff: Agent Builder -> API Testing
+  document.getElementById("btn-master-to-testing")?.addEventListener("click", () => {
+    if (typeof switchTab === "function") switchTab("testing");
+    toast("Ready to test endpoints in API Testing.");
+  });
+
+  // Handoff: API Testing -> CI/CD Pipelines
+  document.getElementById("btn-test-to-cicd")?.addEventListener("click", () => {
+    if (typeof switchTab === "function") switchTab("cicd");
+    toast("Ready to configure CI/CD deployment.");
+  });
+
+  renderAuthProfiles();
+})();
+
+// =========================================================================
+// Overview Readiness Strip, Quick Launch, Global Dev Roster & CI/CD Preflight
+// =========================================================================
+(function initEnterpriseWorkflowUpgrades() {
+  const ROSTER_KEY = "chassis_global_dev_roster";
+
+  function loadRoster() {
+    try {
+      const raw = localStorage.getItem(ROSTER_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveRoster(list) {
+    localStorage.setItem(ROSTER_KEY, JSON.stringify(list));
+  }
+
+  function updateRosterCount() {
+    const el = document.getElementById("roster-count-tag");
+    if (el) el.textContent = String(loadRoster().length);
+  }
+
+  function updateOverviewIntelligence() {
+    const textEl = document.getElementById("home-attention-text");
+    const engineEl = document.getElementById("home-engine-pill");
+    if (engineEl) {
+      if (state.dbConnected) {
+        engineEl.textContent = "DB: PostgreSQL · Connected";
+        engineEl.style.background = "#f0fdf4";
+        engineEl.style.borderColor = "#bbf7d0";
+        engineEl.style.color = "#166534";
+      } else {
+        engineEl.textContent = "DB: Local Fallback (psql offline)";
+        engineEl.style.background = "#fffbeb";
+        engineEl.style.borderColor = "#fde68a";
+        engineEl.style.color = "#92400e";
+      }
+    }
+    const projectsCount = (state.docProjects || []).length;
+    const agentsCount = (state.agents || []).length;
+    const testsCount = (state.testingRuns || []).length;
+    const reposCount = (state.repos || []).length;
+    const vmsCount = (state.vms || []).length;
+    const cicdCount = (state.cicdRuns || []).length;
+
+    const setStagePill = (id, label, kind) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = label;
+      el.className = `pill ${kind === "ok" ? "pill-ok" : ""}`;
+      if (kind === "warn") {
+        el.style.background = "#fffbeb";
+        el.style.borderColor = "#fde68a";
+        el.style.color = "#92400e";
+      } else if (kind === "idle") {
+        el.style.background = "#f1f5f9";
+        el.style.borderColor = "#e2e8f0";
+        el.style.color = "#64748b";
+      } else {
+        el.style.background = "";
+        el.style.borderColor = "";
+        el.style.color = "";
+      }
+    };
+
+    setStagePill(
+      "wf-state-plan",
+      projectsCount > 0 ? `${projectsCount} Active` : "Not started",
+      projectsCount > 0 ? "ok" : "idle"
+    );
+    setStagePill(
+      "wf-state-build",
+      agentsCount > 0 && testsCount > 0
+        ? `${agentsCount} Agent${agentsCount === 1 ? "" : "s"} · ${testsCount} Test${testsCount === 1 ? "" : "s"}`
+        : agentsCount > 0 || testsCount > 0
+        ? "In progress"
+        : "Not started",
+      agentsCount > 0 && testsCount > 0 ? "ok" : agentsCount > 0 || testsCount > 0 ? "warn" : "idle"
+    );
+    setStagePill(
+      "wf-state-deploy",
+      cicdCount > 0
+        ? `${cicdCount} Run(s)`
+        : reposCount > 0 || vmsCount > 0
+        ? "Ready to run"
+        : "Needs setup",
+      cicdCount > 0 ? "ok" : reposCount > 0 || vmsCount > 0 ? "warn" : "idle"
+    );
+
+    const readyStages = (projectsCount > 0 ? 1 : 0) + (agentsCount > 0 || testsCount > 0 ? 1 : 0) + (cicdCount > 0 || (reposCount > 0 && vmsCount > 0) ? 1 : 0);
+    const meterVal = document.getElementById("sidebar-meter-val");
+    const meterFill = document.getElementById("sidebar-meter-fill");
+    const meterSub = document.getElementById("sidebar-meter-sub");
+    if (meterVal) meterVal.textContent = `${readyStages} / 3`;
+    if (meterFill) meterFill.style.width = `${Math.max(8, Math.round((readyStages / 3) * 100))}%`;
+    if (meterSub) {
+      meterSub.textContent = readyStages === 3 ? "All delivery stages active" : "Plan · Build · Deploy";
+    }
+
+    if (!textEl) return;
+
+    if (projectsCount === 0) {
+      textEl.textContent = "Start by creating a project or uploading a scope doc / meeting transcript — or run the 5-second Demo API test.";
+    } else if (agentsCount === 0) {
+      textEl.textContent = `${projectsCount} project(s) ready — send scope straight to Agent Builder to generate your first build plan.`;
+    } else if (testsCount === 0) {
+      textEl.textContent = `${agentsCount} agent(s) built — run an API contract test before deploying to a VM.`;
+    } else if (reposCount === 0 || vmsCount === 0) {
+      textEl.textContent = `${testsCount} test report(s) saved — connect a GitHub repo and target VM to run CI/CD Dry-Run.`;
+    } else {
+      textEl.textContent = `Pipeline healthy: ${projectsCount} project(s) · ${agentsCount} agent(s) · ${testsCount} test run(s) · ${reposCount} repo(s) / ${vmsCount} VM(s).`;
+    }
+  }
+
+  function updateCicdPreflight() {
+    const repoSel = document.getElementById("cicd-repo");
+    const vmSel = document.getElementById("cicd-vm");
+    const liveChecked = document.querySelector('input[name="cicd-mode"]:checked')?.value === "live";
+    const pfRepo = document.getElementById("pf-repo");
+    const pfVm = document.getElementById("pf-vm");
+    const pfMode = document.getElementById("pf-mode");
+
+    const hasRepo = Boolean(repoSel && repoSel.value);
+    const hasVm = Boolean(vmSel && vmSel.value);
+
+    if (pfRepo) {
+      pfRepo.className = `preflight-item ${hasRepo ? "ok" : ""}`;
+      pfRepo.innerHTML = `${hasRepo ? "&#10003;" : "&#9675;"} Repo`;
+    }
+    if (pfVm) {
+      pfVm.className = `preflight-item ${hasVm ? "ok" : ""}`;
+      pfVm.innerHTML = `${hasVm ? "&#10003;" : "&#9675;"} Target VM`;
+    }
+    if (pfMode) {
+      pfMode.className = `preflight-item ${liveChecked ? "warn" : "ok"}`;
+      pfMode.innerHTML = liveChecked ? "&#9888; Live Deploy" : "&#10003; Safe Dry-Run";
+    }
+  }
+
+  function launchDemoApi() {
+    if (typeof switchTab === "function") switchTab("testing");
+    setTimeout(() => document.getElementById("btn-test-load-demo")?.click(), 120);
+  }
+
+  // Quick Launch & Attention Strip Buttons
+  document.getElementById("btn-qa-demo-api")?.addEventListener("click", launchDemoApi);
+  document.getElementById("qa-pill-demo-api")?.addEventListener("click", launchDemoApi);
+  document.getElementById("btn-qa-new-project")?.addEventListener("click", () => {
+    if (typeof switchTab === "function") switchTab("docs");
+    setTimeout(() => document.getElementById("btn-toggle-new-project")?.click(), 120);
+  });
+  document.getElementById("qa-pill-project")?.addEventListener("click", () => {
+    if (typeof switchTab === "function") switchTab("docs");
+    setTimeout(() => document.getElementById("btn-toggle-new-project")?.click(), 120);
+  });
+  document.getElementById("qa-pill-agent")?.addEventListener("click", () => {
+    if (typeof switchTab === "function") switchTab("master");
+    setTimeout(() => document.querySelector('[data-subtab="master:create"]')?.click(), 120);
+  });
+  document.getElementById("qa-pill-cicd")?.addEventListener("click", () => {
+    if (typeof switchTab === "function") switchTab("cicd");
+  });
+
+  // Global Reusable Developer Roster
+  document.getElementById("btn-roster-save")?.addEventListener("click", () => {
+    const proj = (state.docProjects || []).find((p) => p.id === state.activeProjectId);
+    const devs = proj?.developers || [];
+    if (!devs.length) {
+      toast("Add at least one developer in this project first.", "err");
+      return;
+    }
+    const existing = loadRoster();
+    const map = new Map(existing.map((d) => [d.name.toLowerCase(), d]));
+    devs.forEach((d) => {
+      if (d.name) {
+        map.set(d.name.toLowerCase(), {
+          name: d.name,
+          role: d.role || "Engineer",
+          skills: d.skills || ""
+        });
+      }
+    });
+    saveRoster(Array.from(map.values()));
+    updateRosterCount();
+    toast(`Saved ${devs.length} developer(s) to reusable workspace roster.`);
+  });
+
+  document.getElementById("btn-roster-import")?.addEventListener("click", async () => {
+    if (!state.activeProjectId) {
+      toast("Open a project first.", "err");
+      return;
+    }
+    const roster = loadRoster();
+    if (!roster.length) {
+      toast("Workspace roster is empty. Save a project team first.", "err");
+      return;
+    }
+    const proj = (state.docProjects || []).find((p) => p.id === state.activeProjectId);
+    const existingNames = new Set((proj?.developers || []).map((d) => (d.name || "").toLowerCase()));
+    let added = 0;
+    for (const dev of roster) {
+      if (existingNames.has(dev.name.toLowerCase())) continue;
+      try {
+        await api(`/api/docs/projects/${encodeURIComponent(state.activeProjectId)}/developers`, {
+          method: "POST",
+          body: JSON.stringify(dev)
+        });
+        added++;
+      } catch {}
+    }
+    if (added > 0 && typeof loadDocProjects === "function") {
+      await loadDocProjects();
+      if (typeof openProjectWorkspace === "function") await openProjectWorkspace(state.activeProjectId);
+      toast(`Imported ${added} developer(s) from workspace roster.`);
+    } else {
+      toast("All roster developers are already assigned to this project.");
+    }
+  });
+
+  // Live Preflight listeners
+  document.getElementById("cicd-repo")?.addEventListener("change", updateCicdPreflight);
+  document.getElementById("cicd-vm")?.addEventListener("change", updateCicdPreflight);
+  document.querySelectorAll('input[name="cicd-mode"]').forEach((r) => {
+    r.addEventListener("change", updateCicdPreflight);
+  });
+
+  // Refresh dynamic Overview intelligence & preflight gently after initial API loads
+  updateRosterCount();
+  updateCicdPreflight();
+  setTimeout(updateOverviewIntelligence, 900);
+  setTimeout(updateOverviewIntelligence, 2400);
+  document.querySelectorAll('[data-tab="home"], [data-jump="home"], #btn-refresh-home').forEach((el) => {
+    el.addEventListener("click", () => setTimeout(updateOverviewIntelligence, 350));
+  });
+
+  // === Meeting Transcript Upload + Top Auto-Fill Bar in Create Project ===
+  document.getElementById("btn-doc-top-scope")?.addEventListener("click", () => {
+    document.getElementById("doc-proj-scope-file")?.click();
+  });
+  document.getElementById("btn-doc-top-transcript")?.addEventListener("click", () => {
+    document.getElementById("doc-transcript-file")?.click();
+  });
+  document.getElementById("doc-proj-scope-file")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById("doc-quick-upload-status");
+    if (statusEl) statusEl.textContent = `Selected: ${file.name}`;
+    const nameEl = document.getElementById("doc-proj-name");
+    if (nameEl && !nameEl.value.trim()) {
+      nameEl.value = file.name.replace(/\.(pdf|docx)$/i, "").replace(/[_-]+/g, " ").trim();
+    }
+    toast(`Scope doc "${file.name}" ready — click Save Project to parse & extract.`);
+  });
+  document.getElementById("btn-doc-trigger-scope")?.addEventListener("click", () => {
+    document.getElementById("doc-proj-scope-file")?.click();
+  });
+  document.getElementById("btn-doc-add-transcript")?.addEventListener("click", () => {
+    document.getElementById("doc-transcript-file")?.click();
+  });
+  document.getElementById("doc-transcript-file")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const ctxEl = document.getElementById("doc-proj-init-ctx");
+      if (!ctxEl) return;
+      const content = String(reader.result || "").trim();
+      const header = `[Meeting Transcript: ${file.name}]`;
+      ctxEl.value = ctxEl.value.trim() ? `${ctxEl.value.trim()}\n\n${header}\n${content}` : `${header}\n${content}`;
+      const statusEl = document.getElementById("doc-quick-upload-status");
+      if (statusEl) statusEl.textContent = `Transcript loaded: ${file.name}`;
+      document.getElementById("btn-doc-autofill-notes")?.click();
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+  document.getElementById("btn-doc-autofill-notes")?.addEventListener("click", () => {
+    const text = (document.getElementById("doc-proj-init-ctx")?.value || "").trim();
+    if (!text) {
+      toast("Paste notes or upload a meeting transcript first.", "err");
+      return;
+    }
+    const nameEl = document.getElementById("doc-proj-name");
+    const descEl = document.getElementById("doc-proj-desc");
+    const stackEl = document.getElementById("doc-proj-stack");
+    const knownStack = ["Python", "FastAPI", "Flask", "Django", "LangGraph", "Node.js", "React", "Next.js", "TypeScript", "PostgreSQL", "Docker", "Redis", "Salesforce", "Gmail", "OpenAI"];
+    const foundStack = knownStack.filter((k) => new RegExp(`\\b${k.replace(".", "\\.")}\\b`, "i").test(text));
+    const cleaned = text.replace(/^\[.*?\]\s*/gm, "").trim();
+    const sentences = cleaned.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+    if (nameEl && !nameEl.value.trim()) {
+      const candidate = (sentences[0] || "New Project").replace(/[.!?]+$/, "");
+      nameEl.value = candidate.length > 52 ? candidate.slice(0, 52).replace(/\s+\S*$/, "") : candidate;
+    }
+    if (descEl && !descEl.value.trim()) {
+      descEl.value = (sentences[1] || sentences[0] || "").slice(0, 220);
+    }
+    if (stackEl && !stackEl.value.trim() && foundStack.length) {
+      stackEl.value = foundStack.join(", ");
+    }
+    toast(`Auto-filled project fields${foundStack.length ? ` (${foundStack.length} stack tags detected)` : ""}.`);
+  });
+
+  // === Reuse Linked Repos in Agent Builder -> GitHub Repos ===
+  function populateReuseRepoSelectors() {
+    const sel = document.getElementById("master-reuse-repo-select");
+    const pfProj = document.getElementById("cicd-quickfill-project");
+    const repoSet = new Set();
+    (state.docProjects || []).forEach((p) => { if (p.repo_name) repoSet.add(p.repo_name.trim()); });
+    (state.repos || []).forEach((r) => { if (r.full_name) repoSet.add(r.full_name.trim()); });
+    const list = Array.from(repoSet).filter(Boolean);
+    if (sel) {
+      sel.innerHTML = `<option value="">Pick linked repo (${list.length})...</option>` +
+        list.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
+    }
+    if (pfProj) {
+      const projs = state.docProjects || [];
+      pfProj.innerHTML = `<option value="">Quick fill from Project (${projs.length})...</option>` +
+        projs.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+    }
+  }
+  document.getElementById("btn-reuse-to-tools")?.addEventListener("click", () => {
+    const val = document.getElementById("master-reuse-repo-select")?.value;
+    if (!val) return toast("Pick a linked repo first.", "err");
+    const inp = document.getElementById("tools-repo-input");
+    if (inp) { inp.value = val; inp.focus(); }
+    toast(`Filled Tools Repo with "${val}".`);
+  });
+  document.getElementById("btn-reuse-to-agent")?.addEventListener("click", () => {
+    const val = document.getElementById("master-reuse-repo-select")?.value;
+    if (!val) return toast("Pick a linked repo first.", "err");
+    const inp = document.getElementById("agent-repo-input");
+    if (inp) { inp.value = val; inp.focus(); }
+    toast(`Filled Agent Repo with "${val}".`);
+  });
+
+  // === CI/CD Quick Fill from Project + 1-Click Linked Repo Bridge ===
+  window.refreshAutomationContext = () => {
+    populateReuseRepoSelectors();
+    updateOverviewIntelligence();
+    if (typeof renderTools === "function") renderTools();
+  };
+
+  let pendingCicdProjectRepo = "";
+  document.getElementById("cicd-quickfill-project")?.addEventListener("change", (e) => {
+    const pid = e.target.value;
+    const connectBtn = document.getElementById("btn-cicd-connect-proj-repo");
+    if (!pid) {
+      if (connectBtn) connectBtn.classList.add("hidden");
+      return;
+    }
+    const proj = (state.docProjects || []).find((p) => p.id === pid);
+    if (!proj) return;
+    const slug = String(proj.name || "app").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const hostEl = document.getElementById("cicd-hostname");
+    const branchEl = document.getElementById("cicd-branch");
+    const acrEl = document.getElementById("cicd-acr-repo");
+    if (hostEl) hostEl.value = `dev.${slug}.algorizz.com`;
+    if (branchEl && !branchEl.value.trim()) branchEl.value = "dev";
+    if (acrEl) acrEl.value = slug;
+
+    const repoName = (proj.repo_name || "").trim();
+    const repoSel = document.getElementById("cicd-repo");
+    if (repoName && repoSel) {
+      const matched = (state.repos || []).find((r) => (r.full_name || "").toLowerCase() === repoName.toLowerCase());
+      if (matched) {
+        repoSel.value = matched.id;
+        if (connectBtn) connectBtn.classList.add("hidden");
+      } else if (connectBtn) {
+        pendingCicdProjectRepo = repoName;
+        connectBtn.textContent = `+ Connect "${repoName}"`;
+        connectBtn.classList.remove("hidden");
+      }
+    } else if (connectBtn) {
+      connectBtn.classList.add("hidden");
+    }
+    updateCicdPreflight();
+    toast(`Auto-filled deployment settings from "${proj.name}".`);
+  });
+
+  document.getElementById("btn-cicd-connect-proj-repo")?.addEventListener("click", async () => {
+    if (!pendingCicdProjectRepo) return;
+    try {
+      await api("/api/github/repos/connect", {
+        method: "POST",
+        body: JSON.stringify({ repo: pendingCicdProjectRepo, target_branch: "dev", verify_ssh: false })
+      });
+      if (typeof loadRepos === "function") await loadRepos();
+      const repoSel = document.getElementById("cicd-repo");
+      const matched = (state.repos || []).find((r) => (r.full_name || "").toLowerCase() === pendingCicdProjectRepo.toLowerCase());
+      if (repoSel && matched) repoSel.value = matched.id;
+      document.getElementById("btn-cicd-connect-proj-repo")?.classList.add("hidden");
+      updateCicdPreflight();
+      toast(`Connected "${pendingCicdProjectRepo}" to CI/CD.`);
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  });
+
+  setTimeout(populateReuseRepoSelectors, 1100);
+  setTimeout(populateReuseRepoSelectors, 2600);
+  document.querySelectorAll('[data-tab="master"], [data-tab="cicd"], [data-subtab="master:sources"]').forEach((el) => {
+    el.addEventListener("click", () => setTimeout(populateReuseRepoSelectors, 200));
+  });
+})();
